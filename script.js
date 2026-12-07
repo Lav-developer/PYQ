@@ -2503,6 +2503,81 @@ function setupUserUploadHandler() {
                 });
             }
 
+            // 1. Raw SHA-256 duplicate check BEFORE watermarking or uploading binary data.
+            const pdfUtils = window.DSMNRUPdfUtils || null;
+            let rawSha256 = '';
+            try {
+                statusMessage.textContent = 'Checking for duplicate PDF...';
+                progressBar.style.width = '40%';
+                if (pdfUtils && typeof pdfUtils.computeSha256Hex === 'function') {
+                    rawSha256 = await pdfUtils.computeSha256Hex(file);
+                } else if (window.crypto && window.crypto.subtle && typeof file.arrayBuffer === 'function') {
+                    const ab = await file.arrayBuffer();
+                    const digest = await window.crypto.subtle.digest('SHA-256', ab);
+                    rawSha256 = Array.from(new Uint8Array(digest))
+                        .map(b => b.toString(16).padStart(2, '0'))
+                        .join('');
+                }
+            } catch (hashErr) {
+                console.warn('SHA-256 digest skipped:', hashErr && hashErr.message);
+                rawSha256 = '';
+            }
+
+            if (rawSha256) {
+                let dupResult = { exists: false };
+                if (pdfUtils && typeof pdfUtils.checkDuplicateHash === 'function') {
+                    dupResult = await pdfUtils.checkDuplicateHash(API_BASE_URL, rawSha256);
+                } else if (typeof fetch === 'function') {
+                    try {
+                        const checkRes = await fetch(`${API_BASE_URL}/check-hash?hash=${encodeURIComponent(rawSha256)}`, {
+                            method: 'GET',
+                            headers: { 'Accept': 'application/json' },
+                            cache: 'no-store'
+                        });
+                        const checkJson = await checkRes.json().catch(() => null);
+                        if (checkRes.status === 409 || (checkJson && checkJson.exists === true)) {
+                            dupResult = {
+                                exists: true,
+                                title: (checkJson && checkJson.title) || 'Existing paper',
+                                slug: (checkJson && checkJson.slug) || ''
+                            };
+                        }
+                    } catch (checkErr) {
+                        console.warn('Duplicate check skipped:', checkErr && checkErr.message);
+                    }
+                }
+
+                if (dupResult && dupResult.exists) {
+                    const existingTitle = String(dupResult.title || 'Existing archive paper').trim();
+                    const existingSlug = String(dupResult.slug || '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
+                    const alertText = `This paper is already in the archive! (${existingTitle})`;
+                    const linkHtml = existingSlug
+                        ? ` <a href="/pyq/${encodeURIComponent(existingSlug)}" class="alert-link fw-semibold" style="text-decoration: underline;">View existing paper &rarr;</a>`
+                        : '';
+                    progressDiv.style.display = 'none';
+                    statusDiv.style.display = 'block';
+                    statusMessage.innerHTML =
+                        `<div class="alert alert-warning mb-0 py-2 px-3" role="alert" data-duplicate-hash-alert="true">` +
+                        `<strong><i class="fas fa-copy me-1" aria-hidden="true"></i>${escapeUploadText(alertText)}</strong>` +
+                        `${linkHtml}` +
+                        `<div class="small mt-1">Upload skipped automatically to prevent duplicate copies in the archive.</div>` +
+                        `</div>`;
+                    return;
+                }
+            }
+
+            // 2. Client-side PDF watermarking via lazy CDN pdf-lib (safe fallback for encrypted PDFs).
+            let watermarkedPdf = false;
+            if (pdfUtils && typeof pdfUtils.watermarkPdfFile === 'function') {
+                statusMessage.textContent = 'Applying archive footer watermark...';
+                progressBar.style.width = '50%';
+                const wmResult = await pdfUtils.watermarkPdfFile(file, { maxBytes: maxFinalPdfSize });
+                if (wmResult && wmResult.watermarked && wmResult.file) {
+                    file = wmResult.file;
+                    watermarkedPdf = true;
+                }
+            }
+
             statusMessage.textContent = 'Uploading file to database...';
             progressBar.style.width = '60%';
             // Upload to gofile.io (CORS enabled, unlimited file storage)
@@ -2563,6 +2638,8 @@ function setupUserUploadHandler() {
                 mimeType: file.type || 'application/pdf',
                 downloadUrl: fileUrl,
                 fileSize: file.size,
+                ...(rawSha256 ? { sha256: rawSha256, fileSha256: rawSha256 } : {}),
+                watermarked: watermarkedPdf,
                 uploadedAt: firebase.firestore.FieldValue.serverTimestamp(),
                 privacyConsent: true,
                 contentDeclaration: true,

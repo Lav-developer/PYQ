@@ -66,9 +66,13 @@ import {
 import {
   KV_KEYS, getFromKV, setKV, deleteKV, getInvalidationTimestamp,
   getCacheKey, getFromEdgeCache, setEdgeCache, purgeEdgeCache,
-  setCacheHeaders, singleFlight, recordBatchedView,
+  setCacheHeaders, shouldBypassCache, singleFlight, recordBatchedView,
   invalidateAll,
   EDGE_CACHE_CONTROL,
+  SITEMAP_EDGE_TTL,
+  SITEMAP_CACHE_CONTROL,
+  KV_READ_CACHE_TTL,
+  MIN_KV_CACHE_TTL,
   VERY_LONG_KV_TTL,
   VIEW_FLUSH_THRESHOLD,
 } from './cache.js';
@@ -225,8 +229,8 @@ function classifyApiBot(request) {
   return 'normal';
 }
 
-function scheduleEdgePut(ctx, request, response) {
-  const promise = setEdgeCache(request, response);
+function scheduleEdgePut(ctx, request, response, options) {
+  const promise = setEdgeCache(request, response, options);
   if (ctx && typeof ctx.waitUntil === 'function') {
     ctx.waitUntil(promise);
     return null;
@@ -330,7 +334,7 @@ async function handleRequest(request, ctx) {
   // routes expose only public index metadata and are served edge-first.
   if (method === 'GET' && path === '/sitemap.xml') {
     try {
-      return await handleSitemap(ctx);
+      return await handleSitemap(request, ctx);
     } catch (err) {
       console.error('Error handling dynamic sitemap:', err.message);
       return sitemapUnavailableResponse();
@@ -361,6 +365,7 @@ async function handleRequest(request, ctx) {
   const POST_ROUTES = new Set([
     '/api/invalidate',
     '/api/admin/cache/purge',
+    '/api/admin/hashes',
     '/api/notify',
     '/api/contributors/auto-register',
     '/api/pyqs/view',
@@ -373,6 +378,7 @@ async function handleRequest(request, ctx) {
   ]);
   const DELETE_ROUTES = new Set([
     '/api/user/delete',
+    '/api/admin/hashes',
   ]);
   const methodAllowed =
     method === 'GET'
@@ -423,6 +429,12 @@ async function handleRequest(request, ctx) {
       response = await withEdgeCache(request, ctx, () => handleHomepage(ctx), cacheOpts);
     } else if (path === '/api/stats' && method === 'GET') {
       response = await withEdgeCache(request, ctx, () => handleStats(ctx), cacheOpts);
+    } else if (path === '/api/check-hash' && method === 'GET') {
+      response = await handleCheckHash(url);
+    } else if (path === '/api/admin/hashes' && method === 'POST') {
+      response = await handleAdminUpsertHash(request);
+    } else if (path === '/api/admin/hashes' && method === 'DELETE') {
+      response = await handleAdminDeleteHash(request, url);
     } else if (path === '/api/admin/pending' && method === 'GET') {
       response = await handleAdminPendingIndex(request);
     } else if (path === '/api/admin/cache/purge' && method === 'POST') {
@@ -750,18 +762,199 @@ async function handlePyqPage(path, ctx) {
   return htmlResponse(html, 200);
 }
 
-async function handleSitemap(ctx) {
+async function handleSitemap(request, ctx) {
+  if (!shouldBypassCache(request)) {
+    const edgeHit = await getFromEdgeCache(request);
+    if (edgeHit) return edgeHit;
+  }
+
   const index = await ensureFreshIndex(ctx);
-  return new Response(renderSitemapXml(index), {
+  const xml = renderSitemapXml(index);
+  const response = new Response(xml, {
     status: 200,
     headers: {
-      'Content-Type': 'application/xml; charset=UTF-8',
-      // The sitemap is always generated from the index currently available to
-      // this request; do not add a second response-cache layer around it.
-      'Cache-Control': 'public, max-age=0, must-revalidate',
+      'Content-Type': 'application/xml; charset=utf-8',
+      'Cache-Control': SITEMAP_CACHE_CONTROL,
+      'X-Cache': 'MISS',
       ...SECURITY_HEADERS,
     },
   });
+
+  const pendingPut = scheduleEdgePut(ctx, request, response, {
+    maxAge: SITEMAP_EDGE_TTL,
+    sMaxAge: SITEMAP_EDGE_TTL,
+    staleWhileRevalidate: null,
+    cacheControl: SITEMAP_CACHE_CONTROL,
+  });
+  if (pendingPut) await pendingPut;
+  return response;
+}
+
+// ─── Duplicate PDF SHA-256 Hash Index (`pyqs:hashes`) ───────────────
+// Single consolidated KV JSON object mapping lowercase 64-char SHA-256 hex
+// digests of raw (pre-watermark) uploaded PDFs -> `{ title, slug, id, status, updatedAt }`.
+// Read with `{ type: 'json', cacheTtl: 600 }` (zero `KV.list()`, zero public KV writes).
+
+const SHA256_HEX_RE = /^[a-f0-9]{64}$/;
+
+function normalizeSha256Hash(value) {
+  const clean = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return SHA256_HEX_RE.test(clean) ? clean : '';
+}
+
+function sanitizeHashMap(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  return { ...raw };
+}
+
+async function readPaperHashMap(cacheTtl = KV_READ_CACHE_TTL) {
+  const cached = await getFromKV(KV_KEYS.PYQS_HASHES, { cacheTtl });
+  return sanitizeHashMap(cached);
+}
+
+async function findExistingHashEntry(rawHash) {
+  const hash = normalizeSha256Hash(rawHash);
+  if (!hash) return null;
+  const map = await singleFlight('kv:pyqs_hashes', () => readPaperHashMap(KV_READ_CACHE_TTL));
+  const entry = Object.prototype.hasOwnProperty.call(map, hash) ? map[hash] : null;
+  if (!entry) return null;
+  if (typeof entry === 'string') {
+    return { hash, title: entry, slug: '', id: '', status: 'approved' };
+  }
+  return {
+    hash,
+    title: String(entry.title || '').slice(0, 200),
+    slug: String(entry.slug || '').slice(0, 200),
+    id: String(entry.id || '').slice(0, 128),
+    status: String(entry.status || 'approved').slice(0, 32),
+  };
+}
+
+async function handleCheckHash(url) {
+  const hash = normalizeSha256Hash(url.searchParams.get('hash'));
+  if (!hash) {
+    return jsonResponse(
+      { error: 'A valid 64-character SHA-256 hex hash parameter is required.' },
+      400,
+      { 'Cache-Control': 'no-store' }
+    );
+  }
+
+  const existing = await findExistingHashEntry(hash);
+  if (existing) {
+    return jsonResponse(
+      {
+        exists: true,
+        hash: existing.hash,
+        title: existing.title,
+        slug: existing.slug,
+        id: existing.id,
+        status: existing.status,
+      },
+      409,
+      { 'Cache-Control': 'no-store' }
+    );
+  }
+
+  return jsonResponse(
+    { exists: false, hash },
+    200,
+    { 'Cache-Control': 'no-store' }
+  );
+}
+
+async function handleAdminUpsertHash(request) {
+  const admin = await verifyFirebaseAdminToken(request);
+  if (!admin) {
+    return jsonResponse({ error: 'Unauthorized' }, 401);
+  }
+
+  const body = await parseJSONBody(request);
+  if (!body || typeof body !== 'object') {
+    return jsonResponse({ error: 'Expected JSON body with hash metadata.' }, 400);
+  }
+
+  const hash = normalizeSha256Hash(body.hash || body.sha256 || body.fileSha256);
+  if (!hash) {
+    return jsonResponse({ error: 'A valid 64-character SHA-256 hex hash is required.' }, 400);
+  }
+
+  const title = String(body.title || '').replace(/[\x00-\x1f\x7f]+/g, ' ').trim().slice(0, 200);
+  const slug = String(body.slug || '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 200);
+  const id = String(body.id || '').trim().slice(0, 128);
+  const status = body.status === 'pending' ? 'pending' : 'approved';
+
+  const map = await readPaperHashMap(MIN_KV_CACHE_TTL);
+  map[hash] = {
+    title,
+    slug,
+    id,
+    status,
+    updatedAt: new Date().toISOString(),
+  };
+
+  await setKV(KV_KEYS.PYQS_HASHES, map, 0);
+
+  return jsonResponse({
+    status: 'ok',
+    action: 'registered',
+    hash,
+    total: Object.keys(map).length,
+  }, 200, { 'Cache-Control': 'no-store' });
+}
+
+async function handleAdminDeleteHash(request, url) {
+  const admin = await verifyFirebaseAdminToken(request);
+  if (!admin) {
+    return jsonResponse({ error: 'Unauthorized' }, 401);
+  }
+
+  let body = null;
+  if ((request.headers.get('Content-Type') || '').toLowerCase().includes('application/json')) {
+    body = await parseJSONBody(request);
+  }
+
+  const targetHash = normalizeSha256Hash(
+    url.searchParams.get('hash')
+    || (body && (body.hash || body.sha256 || body.fileSha256))
+  );
+  const targetId = String(url.searchParams.get('id') || (body && body.id) || '').trim().slice(0, 128);
+  const targetSlug = String(url.searchParams.get('slug') || (body && body.slug) || '')
+    .trim().toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 200);
+
+  if (!targetHash && !targetId && !targetSlug) {
+    return jsonResponse({ error: 'Provide hash, id, or slug to remove from pyqs:hashes.' }, 400);
+  }
+
+  const map = await readPaperHashMap(MIN_KV_CACHE_TTL);
+  let removed = 0;
+
+  if (targetHash && Object.prototype.hasOwnProperty.call(map, targetHash)) {
+    delete map[targetHash];
+    removed += 1;
+  }
+
+  if (targetId || targetSlug) {
+    for (const key of Object.keys(map)) {
+      const entry = map[key];
+      if (!entry || typeof entry !== 'object') continue;
+      if ((targetId && entry.id === targetId) || (targetSlug && entry.slug === targetSlug)) {
+        delete map[key];
+        removed += 1;
+      }
+    }
+  }
+
+  if (removed > 0) {
+    await setKV(KV_KEYS.PYQS_HASHES, map, 0);
+  }
+
+  return jsonResponse({
+    status: 'ok',
+    action: removed > 0 ? 'removed' : 'not_found',
+    removed,
+    total: Object.keys(map).length,
+  }, 200, { 'Cache-Control': 'no-store' });
 }
 
 async function handleContributors() {
@@ -1589,6 +1782,21 @@ async function handlePublicUpload(request) {
       return jsonResponse({ error: metaCheck.error }, metaCheck.status);
     }
 
+    const rawSha256 = normalizeSha256Hash(formData.get('sha256') || formData.get('fileSha256'));
+    if (rawSha256) {
+      const duplicate = await findExistingHashEntry(rawSha256);
+      if (duplicate) {
+        return jsonResponse({
+          error: `This paper is already in the archive! (${duplicate.title || 'Existing paper'})`,
+          exists: true,
+          hash: duplicate.hash,
+          title: duplicate.title,
+          slug: duplicate.slug,
+          status: duplicate.status,
+        }, 409, { 'Cache-Control': 'no-store' });
+      }
+    }
+
     // Forward verified file to gofile.io
     const serverRes = await fetch('https://api.gofile.io/servers');
     if (!serverRes.ok) {
@@ -1631,6 +1839,7 @@ async function handlePublicUpload(request) {
       mimeType: fileCheck.value.mimeType,
       fileSize: fileCheck.value.size,
       downloadUrl,
+      ...(rawSha256 ? { sha256: rawSha256, fileSha256: rawSha256 } : {}),
       uploadedAt: nowIso,
       status: 'pending',
       privacyConsent: true,
@@ -1673,6 +1882,21 @@ async function handlePublicUpload(request) {
     return jsonResponse({ error: metaCheck.error }, metaCheck.status);
   }
 
+  const rawSha256 = normalizeSha256Hash(body.sha256 || body.fileSha256);
+  if (rawSha256) {
+    const duplicate = await findExistingHashEntry(rawSha256);
+    if (duplicate) {
+      return jsonResponse({
+        error: `This paper is already in the archive! (${duplicate.title || 'Existing paper'})`,
+        exists: true,
+        hash: duplicate.hash,
+        title: duplicate.title,
+        slug: duplicate.slug,
+        status: duplicate.status,
+      }, 409, { 'Cache-Control': 'no-store' });
+    }
+  }
+
   if (!metaCheck.value.downloadUrl) {
     return jsonResponse({
       status: 'valid',
@@ -1694,6 +1918,7 @@ async function handlePublicUpload(request) {
     mimeType: fileCheck.value.mimeType,
     fileSize: fileCheck.value.size,
     downloadUrl: metaCheck.value.downloadUrl,
+    ...(rawSha256 ? { sha256: rawSha256, fileSha256: rawSha256 } : {}),
     uploadedAt: nowIso,
     status: 'pending',
     privacyConsent: true,

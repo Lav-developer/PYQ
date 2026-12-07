@@ -1133,6 +1133,13 @@ function deleteItem(type, index) {
         }
         db.collection(type).doc(existing.id).delete()
             .then(() => {
+                if (type === 'pyqs') {
+                    syncPaperHashIndex('remove', {
+                        hash: existing.sha256 || existing.fileSha256 || '',
+                        id: existing.id || '',
+                        slug: existing.slug || ''
+                    });
+                }
                 if (type === 'pyqs' || type === 'contributors') invalidateApiCache();
                 allData[type].splice(idx, 1);
                 renderLists();
@@ -1735,9 +1742,14 @@ function downloadPendingFile(downloadUrl, fileName) {
 
 function deletePendingUpload(docId) {
     if (confirm('Delete this pending upload from the list? The file on gofile.io will auto-delete after 30 days.')) {
+        const existing = (allData.pendingUploads || []).find(item => item.id === docId) || null;
         // Delete from Firestore only
         db.collection('pendingUploads').doc(docId).delete()
             .then(() => {
+                const pendingHash = existing && (existing.sha256 || existing.fileSha256);
+                if (pendingHash) {
+                    syncPaperHashIndex('remove', { hash: pendingHash, id: docId });
+                }
                 alert('Upload removed from pending list!');
                 loadPendingUploads();
             })
@@ -1746,6 +1758,65 @@ function deletePendingUpload(docId) {
                 alert('Error deleting upload: ' + error.message);
             });
     }
+}
+
+/**
+ * Best-effort sync of a paper's raw pre-watermark SHA-256 hash with the
+ * Worker's consolidated `pyqs:hashes` KV index (`POST` on approve, `DELETE` on
+ * reject or delete). Never throws so admin Firestore workflows stay resilient.
+ */
+async function syncPaperHashIndex(action, payload) {
+    try {
+        if (!auth || !auth.currentUser || typeof auth.currentUser.getIdToken !== 'function' || typeof fetch !== 'function') {
+            return { ok: false, skipped: true };
+        }
+        const data = payload || {};
+        const cleanHash = String(data.hash || data.sha256 || data.fileSha256 || '').trim().toLowerCase();
+        const isValidHash = /^[a-f0-9]{64}$/.test(cleanHash);
+        const cleanId = String(data.id || '').trim();
+        const cleanSlug = String(data.slug || '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
+
+        if (action === 'register') {
+            if (!isValidHash) return { ok: false, skipped: true };
+            const idToken = await auth.currentUser.getIdToken();
+            const resp = await fetch(API_BASE_URL + '/admin/hashes', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer ' + idToken
+                },
+                body: JSON.stringify({
+                    hash: cleanHash,
+                    title: String(data.title || '').slice(0, 200),
+                    slug: cleanSlug,
+                    id: cleanId,
+                    status: data.status || 'approved'
+                })
+            });
+            return { ok: resp.ok, status: resp.status };
+        }
+
+        if (action === 'remove') {
+            if (!isValidHash && !cleanId && !cleanSlug) return { ok: false, skipped: true };
+            const idToken = await auth.currentUser.getIdToken();
+            const resp = await fetch(API_BASE_URL + '/admin/hashes', {
+                method: 'DELETE',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer ' + idToken
+                },
+                body: JSON.stringify({
+                    ...(isValidHash ? { hash: cleanHash } : {}),
+                    ...(cleanId ? { id: cleanId } : {}),
+                    ...(cleanSlug ? { slug: cleanSlug } : {})
+                })
+            });
+            return { ok: resp.ok, status: resp.status };
+        }
+    } catch (err) {
+        console.warn('Paper hash KV sync skipped:', err && err.message);
+    }
+    return { ok: false };
 }
 
 // ── Approve / Reject (the only path that can award points) ──────────
@@ -2219,6 +2290,20 @@ async function approveSubmission(docId) {
         // Automatically register contributor ONLY on approval (deduplicated by email).
         const contribResult = await registerContributorOnApproval(submission, result.total);
 
+        // Record raw PDF SHA-256 hash in consolidated KV `pyqs:hashes` to block future duplicate uploads.
+        const approvedHash = submission.sha256 || submission.fileSha256 || '';
+        if (approvedHash) {
+            const normTitle = String(submission.title || '').trim().toLowerCase();
+            const matchedPyq = (allData.pyqs || []).find(p => p && String(p.title || '').trim().toLowerCase() === normTitle);
+            await syncPaperHashIndex('register', {
+                hash: approvedHash,
+                title: submission.title || '',
+                slug: submission.slug || (matchedPyq && matchedPyq.slug) || '',
+                id: (matchedPyq && matchedPyq.id) || docId,
+                status: 'approved'
+            });
+        }
+
         let headline = '';
         let toastVariant = 'success';
         if (contribResult && contribResult.ok && contribResult.action === 'added') {
@@ -2280,6 +2365,11 @@ async function rejectSubmission(docId) {
             reviewedByUid: currentAdmin.uid || '',
             rejectionReason: reason.trim().slice(0, 300) || null
         });
+        // Remove any previously recorded SHA-256 hash from `pyqs:hashes` on rejection.
+        const rejectedHash = submission.sha256 || submission.fileSha256 || '';
+        if (rejectedHash) {
+            syncPaperHashIndex('remove', { hash: rejectedHash, id: docId });
+        }
         // Fire-and-forget outcome email — the rejection above already
         // succeeded, so a notification failure must not surface as an error.
         notifyReviewStatusEmail('rejected', submission, { reason: reason.trim().slice(0, 300) || '' });

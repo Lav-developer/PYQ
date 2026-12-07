@@ -521,7 +521,7 @@ function basicSeoPage({ title, description, robots, heading, message, status }) 
         <a href="/terms.html">Terms &amp; Conditions</a>
         <a href="/privacy.html#grievance">Grievance / Takedown</a>
         <a href="/download.html">Download App</a>
-        <a href="https://www.sygil.app/dsmnrupyq/support" target="_blank" rel="noopener noreferrer">Support on Sygil (Voluntary)</a>
+        <a href="https://www.sygil.app/dsmnrupyq/support" target="_blank" rel="noopener noreferrer">Support (Sygil)</a>
         <button type="button" class="footer-link-btn" data-open-consent>Privacy &amp; Cookie Settings</button>
       </nav>
     </div>
@@ -573,7 +573,11 @@ export function renderSitemapXml(index) {
   const staticUrls = [
     { loc: `${PUBLIC_SITE_ORIGIN}/`, changefreq: 'daily', priority: '1.0' },
     { loc: `${PUBLIC_SITE_ORIGIN}/contributors.html`, changefreq: 'weekly', priority: '0.6' },
+    { loc: `${PUBLIC_SITE_ORIGIN}/tools.html`, changefreq: 'monthly', priority: '0.5' },
     { loc: `${PUBLIC_SITE_ORIGIN}/links.html`, changefreq: 'monthly', priority: '0.5' },
+    { loc: `${PUBLIC_SITE_ORIGIN}/download.html`, changefreq: 'monthly', priority: '0.6' },
+    { loc: `${PUBLIC_SITE_ORIGIN}/privacy.html`, changefreq: 'yearly', priority: '0.3' },
+    { loc: `${PUBLIC_SITE_ORIGIN}/terms.html`, changefreq: 'yearly', priority: '0.3' },
   ];
 
   const pyqUrls = ((index && index.items) || [])

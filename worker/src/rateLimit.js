@@ -241,7 +241,9 @@ export function normalizeEndpoint(url) {
   if (path.startsWith('/api/homepage')) return 'homepage';
   if (path.startsWith('/api/stats')) return 'stats';
   if (path.startsWith('/api/admin/pending')) return 'adminpending';
+  if (path.startsWith('/api/admin/hashes')) return 'adminhashes';
   if (path.startsWith('/api/admin/cache/purge')) return 'invalidate';
+  if (path.startsWith('/api/check-hash')) return 'checkhash';
   if (path.startsWith('/api/notify')) return 'notify';
   if (path.startsWith('/api/invalidate')) return 'invalidate';
   if (path.startsWith('/api/email/submission-received')) return 'emailsubmission';

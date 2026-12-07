@@ -20,7 +20,8 @@
     "test:auth-trap": "node test/auth-verification-trap-test.cjs",
     "test:contributors": "node test/contributor-automation-test.mjs",
     "test:pyq-popup": "node test/pyq-parity-and-popup-test.mjs",
-    "test:kv-opt": "node test/kv-optimization-test.mjs"
+    "test:kv-opt": "node test/kv-optimization-test.mjs",
+    "test:v17": "node test/upgrades-v17-test.mjs"
   },
   "devDependencies": {
     "jsdom": "^24.0.0",

@@ -33,6 +33,7 @@ export const KV_KEYS = {
   CONTRIBUTORS: `${CACHE_NAMESPACE}:contributors:list`,
   CONTRIBUTORS_INDEX: `${CACHE_NAMESPACE}:contributors:list`,
   PENDING_INDEX: `${CACHE_NAMESPACE}:pending:index`,
+  PYQS_HASHES: 'pyqs:hashes',
   COURSES: `${CACHE_NAMESPACE}:courses:list`,
   HOMEPAGE: `${CACHE_NAMESPACE}:homepage:summary`,
   PYQ_ITEM: (id) => `${CACHE_NAMESPACE}:pyqs:item:${id}`,
@@ -58,6 +59,11 @@ export const EDGE_CDN_TTL = 1800;
 export const EDGE_SWR_TTL = 3600;
 export const EDGE_CACHE_CONTROL =
   `public, max-age=${EDGE_BROWSER_TTL}, s-maxage=${EDGE_CDN_TTL}, stale-while-revalidate=${EDGE_SWR_TTL}`;
+
+// Sitemap edge cache: 6 hours (21600s), explicitly purged on admin invalidation.
+export const SITEMAP_EDGE_TTL = 21600;
+export const SITEMAP_CACHE_CONTROL =
+  `public, max-age=${SITEMAP_EDGE_TTL}, s-maxage=${SITEMAP_EDGE_TTL}`;
 
 // Workers KV edge read `cacheTtl` (Cloudflare enforces minimum 60 seconds).
 export const MIN_KV_CACHE_TTL = 60;
@@ -135,15 +141,17 @@ export function setCacheHeaders(
     maxAge = EDGE_BROWSER_TTL,
     sMaxAge = EDGE_CDN_TTL,
     staleWhileRevalidate = EDGE_SWR_TTL,
+    cacheControl = '',
     cacheStatus = '',
     stripCors = false,
   } = {}
 ) {
   const headers = new Headers(response.headers);
-  headers.set(
-    'Cache-Control',
-    `public, max-age=${maxAge}, s-maxage=${sMaxAge}, stale-while-revalidate=${staleWhileRevalidate}`
-  );
+  const cc = cacheControl
+    || (staleWhileRevalidate === null || staleWhileRevalidate === false
+      ? `public, max-age=${maxAge}, s-maxage=${sMaxAge}`
+      : `public, max-age=${maxAge}, s-maxage=${sMaxAge}, stale-while-revalidate=${staleWhileRevalidate}`);
+  headers.set('Cache-Control', cc);
   if (cacheStatus) {
     headers.set('X-Cache', cacheStatus);
   }
@@ -200,7 +208,8 @@ export async function setEdgeCache(request, response, options = {}) {
     const storable = setCacheHeaders(response.clone(), {
       maxAge: opts.maxAge ?? EDGE_BROWSER_TTL,
       sMaxAge: opts.sMaxAge ?? EDGE_CDN_TTL,
-      staleWhileRevalidate: opts.staleWhileRevalidate ?? EDGE_SWR_TTL,
+      staleWhileRevalidate: opts.staleWhileRevalidate !== undefined ? opts.staleWhileRevalidate : EDGE_SWR_TTL,
+      cacheControl: opts.cacheControl || '',
       stripCors: true,
     });
     storable.headers.delete('X-Cache');
@@ -379,7 +388,11 @@ export async function setKV(key, data, ttlSeconds = DEFAULT_KV_TTL) {
   if (typeof PYQ_CACHE === 'undefined') return;
   try {
     const value = JSON.stringify(data);
-    await PYQ_CACHE.put(key, value, { expirationTtl: ttlSeconds });
+    if (ttlSeconds === null || ttlSeconds === 0) {
+      await PYQ_CACHE.put(key, value);
+    } else {
+      await PYQ_CACHE.put(key, value, { expirationTtl: ttlSeconds });
+    }
     kvWriteUnavailable = false;
   } catch (err) {
     kvWriteUnavailable = true;

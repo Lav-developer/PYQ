@@ -244,6 +244,44 @@
         if(!url) return;
         try { window.open(url, '_blank', 'noopener,noreferrer'); } catch(e){ window.location.href = url; }
     }
+
+    async function triggerWatermarkedDownload(paperId, url, title, buttonEl){
+        if(!url) return;
+        incrementViews(paperId);
+        const cleanUrl = String(url).trim();
+        const pdfUtils = window.DSMNRUPdfUtils;
+        if(!pdfUtils || typeof pdfUtils.downloadWatermarkedPdf !== 'function' || isMediaFireUrl(cleanUrl)){
+            openFileOffsite(cleanUrl);
+            return;
+        }
+        const originalHtml = buttonEl ? buttonEl.innerHTML : '';
+        if(buttonEl){
+            buttonEl.setAttribute('aria-busy', 'true');
+            if('disabled' in buttonEl) buttonEl.disabled = true;
+            buttonEl.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Preparing PDF...';
+        }
+        try {
+            await pdfUtils.downloadWatermarkedPdf(cleanUrl, title, {
+                onStatus: (stage) => {
+                    if(!buttonEl) return;
+                    if(stage === 'watermarking'){
+                        buttonEl.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Watermarking...';
+                    }
+                },
+                onFallback: (fallbackUrl) => {
+                    openFileOffsite(fallbackUrl || cleanUrl);
+                }
+            });
+        } catch(e){
+            openFileOffsite(cleanUrl);
+        } finally {
+            if(buttonEl){
+                buttonEl.removeAttribute('aria-busy');
+                if('disabled' in buttonEl) buttonEl.disabled = false;
+                buttonEl.innerHTML = originalHtml;
+            }
+        }
+    }
     function loadPreviewOnSameSite(url, title){
         // Stay on same site — previews & downloads are free (no login/verification wall).
         incrementViews(currentPaper.id);
@@ -629,15 +667,22 @@
         }
         const directBtn = document.getElementById('btnDirectDownload');
         if(directBtn && primary){
-            directBtn.addEventListener('click', () => incrementViews(p.id));
+            directBtn.addEventListener('click', (e) => {
+                if (window.DSMNRUPdfUtils && !isMediaFireUrl(primary)) {
+                    e.preventDefault();
+                    triggerWatermarkedDownload(p.id, primary, title, directBtn);
+                } else {
+                    incrementViews(p.id);
+                }
+            });
         }
         const s1Btn = document.getElementById('btnServer1');
         if(s1Btn && primary){
-            s1Btn.addEventListener('click', () => loadPreviewOnSameSite(primary, title + ' — Server 1'));
+            s1Btn.addEventListener('click', () => triggerWatermarkedDownload(p.id, primary, title, s1Btn));
         }
         const s2Btn = document.getElementById('btnServer2');
         if(s2Btn && secondary){
-            s2Btn.addEventListener('click', () => loadPreviewOnSameSite(secondary, title + ' — Server 2'));
+            s2Btn.addEventListener('click', () => triggerWatermarkedDownload(p.id, secondary, title, s2Btn));
         }
         // Fallback buttons (#btnFallbackPrimary/#btnFallbackSecondary) are
         // handled by one delegated listener registered once (see end of file),
