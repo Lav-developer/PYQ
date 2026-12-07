@@ -1399,10 +1399,11 @@
 <div class="card-body">
                             <div class="d-flex gap-2 mb-3 flex-wrap align-items-center">
                                 <button class="btn btn-sm btn-primary feedback-filter-btn active" data-filter="all" onclick="filterFeedback('all')">All</button>
-                                <button class="btn btn-sm btn-outline-warning feedback-filter-btn" data-filter="broken_link" onclick="filterFeedback('broken_link')"><i class="fas fa-triangle-exclamation me-1"></i> Broken Links</button>
-                                <button class="btn btn-sm btn-outline-info feedback-filter-btn" data-filter="pyq_request" onclick="filterFeedback('pyq_request')"><i class="fas fa-magnifying-glass me-1"></i> Requests</button>
-                                <button class="btn btn-sm btn-outline-light feedback-filter-btn" data-filter="new" onclick="filterFeedback('new')"><i class="fas fa-bell me-1"></i> New only</button>
-                                <span class="ms-auto small" style="color: rgba(245,245,245,0.55);"><i class="fas fa-circle-info me-1"></i> New = awaiting action</span>
+                                <button class="btn btn-sm btn-outline-danger feedback-filter-btn" data-filter="takedown" onclick="filterFeedback('takedown')"><i class="fas fa-gavel me-1" aria-hidden="true"></i> Takedowns / Grievances</button>
+                                <button class="btn btn-sm btn-outline-warning feedback-filter-btn" data-filter="broken_link" onclick="filterFeedback('broken_link')"><i class="fas fa-triangle-exclamation me-1" aria-hidden="true"></i> Broken Links</button>
+                                <button class="btn btn-sm btn-outline-info feedback-filter-btn" data-filter="pyq_request" onclick="filterFeedback('pyq_request')"><i class="fas fa-magnifying-glass me-1" aria-hidden="true"></i> Requests</button>
+                                <button class="btn btn-sm btn-outline-light feedback-filter-btn" data-filter="new" onclick="filterFeedback('new')"><i class="fas fa-bell me-1" aria-hidden="true"></i> New only</button>
+                                <span class="ms-auto small" style="color: rgba(245,245,245,0.82);"><i class="fas fa-circle-info me-1" aria-hidden="true"></i> Takedown SLA: ack 24h · urgent 24–72h · resolve 15d</span>
                             </div>
                             <div id="feedbackList" class="resource-list section-scroll">
                                 <div class="resource-empty">Loading feedback...</div>

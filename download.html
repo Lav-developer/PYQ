@@ -42,24 +42,27 @@
     <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"Download DSMNRU PYQ Android App","description":"Download the free DSMNRU PYQ Android app for browsing previous year question papers.","url":"https://dsmnru-pyq.netlify.app/download.html","isPartOf":{"@type":"WebSite","name":"DSMNRU PYQ Archive","url":"https://dsmnru-pyq.netlify.app/"}}</script>
 </head>
 <body>
-    <!-- <header class="header-container">
+    <a href="#main-content" class="skip-to-content">Skip to main content</a>
+    <header class="header-container">
         <div class="container">
             <div class="header-content">
                 <div class="header-top">
-                    <h1><i class="fas fa-graduation-cap"></i> DSMNRU Archive</h1>
+                    <h1><i class="fas fa-graduation-cap" aria-hidden="true"></i> DSMNRU Archive</h1>
                 </div>
-                <p class="subtitle">Get the DSMNRU PYQ archive in your pocket.</p>
-                <div class="page-nav" aria-label="Site sections">
-                    <a class="page-nav-link" href="/"><i class="fas fa-file-alt"></i> PYQs</a>
-                    <a class="page-nav-link" href="contributors.html"><i class="fas fa-users"></i> Contributors</a>
-                    <a class="page-nav-link" href="tools.html"><i class="fas fa-tools"></i> Tools</a>
-                    <a class="page-nav-link active" href="download.html"><i class="fas fa-download"></i> Download App</a>
-                </div>
+                <p class="subtitle">Get the free DSMNRU PYQ archive in your pocket.</p>
+                <nav class="page-nav" aria-label="Site sections">
+                    <a class="page-nav-link" href="/"><i class="fas fa-file-alt" aria-hidden="true"></i> PYQs</a>
+                    <a class="page-nav-link" href="contributors.html"><i class="fas fa-users" aria-hidden="true"></i> Contributors</a>
+                    <a class="page-nav-link" href="tools.html"><i class="fas fa-tools" aria-hidden="true"></i> Tools</a>
+                    <a class="page-nav-link" href="links.html"><i class="fas fa-link" aria-hidden="true"></i> Links</a>
+                    <a class="page-nav-link active" aria-current="page" href="download.html"><i class="fas fa-download" aria-hidden="true"></i> Download App</a>
+                    <a class="page-nav-link page-nav-support" href="https://www.sygil.app/dsmnrupyq/support" target="_blank" rel="noopener noreferrer" aria-label="Support or donate voluntarily via Sygil (opens in a new tab)"><i class="fas fa-mug-hot" aria-hidden="true"></i> Support / Donate (Voluntary)</a>
+                </nav>
             </div>
         </div>
-    </header> -->
+    </header>
 
-    <main class="container mt-4">
+    <main id="main-content" tabindex="-1" class="container mt-4">
         <section class="content-section py-5">
             <div class="container">
                 <div class="section-header">
@@ -186,10 +189,22 @@
                     </p>
                 </section> -->
 
+                <!-- Voluntary Support CTA (Sygil external platform) -->
+                <div class="support-cta-card mt-4" role="region" aria-label="Voluntary community support">
+                    <div class="support-cta-copy">
+                        <h3 class="support-cta-title"><i class="fas fa-mug-hot" aria-hidden="true"></i> Keep the App &amp; Archive Free (Voluntary)</h3>
+                        <p class="support-disclosure">DSMNRU PYQ is 100% free. Voluntary contributions via Sygil help cover domain and hosting costs. Clicking Support redirects you to Sygil (an external third-party platform governed by Sygil&#39;s own Privacy Policy and Terms).</p>
+                    </div>
+                    <a class="support-cta-btn" href="https://www.sygil.app/dsmnrupyq/support" target="_blank" rel="noopener noreferrer" aria-label="Support or donate voluntarily via Sygil (opens external website in a new tab)">
+                        <i class="fas fa-mug-hot" aria-hidden="true"></i> Support / Donate (Voluntary) <i class="fas fa-external-link-alt fa-xs" aria-hidden="true"></i>
+                    </a>
+                </div>
+
                 <!-- Legal links -->
                 <nav class="legal-links mt-4" aria-label="Legal pages">
-                    <a href="privacy.html"><i class="fas fa-user-shield me-1"></i> Privacy Policy</a>
-                    <a href="terms.html"><i class="fas fa-file-contract me-1"></i> Terms &amp; Conditions</a>
+                    <a href="privacy.html"><i class="fas fa-user-shield me-1" aria-hidden="true"></i> Privacy Policy</a>
+                    <a href="terms.html"><i class="fas fa-file-contract me-1" aria-hidden="true"></i> Terms &amp; Conditions</a>
+                    <a href="privacy.html#grievance"><i class="fas fa-gavel me-1" aria-hidden="true"></i> Grievance / Takedown</a>
                 </nav>
             </div>
         </section>
@@ -197,19 +212,25 @@
 
     <footer class="footer">
         <div class="footer-content">
-            <p>&copy; 2025 DSMNRU Academic Archive. Made with <i class="fas fa-heart" style="color: #e74c3c;"></i> for students.</p>
+            <p>&copy; 2026 DSMNRU Academic Archive. Made with <i class="fas fa-heart" style="color: #f87171;" aria-hidden="true"></i> for DSMNRU students.</p>
+            <p class="footer-disclaimer"><strong>Unofficial Student Initiative:</strong> Independent, student-run academic archive &mdash; not affiliated with, endorsed by, or officially connected to Dr. Shakuntala Misra National Rehabilitation University (DSMNRU). Past question papers and syllabi are shared strictly for non-commercial educational fair dealing (Section 52, Indian Copyright Act, 1957). Rights holders may request removal via our Grievance / Takedown page.</p>
+            <p class="footer-support-note">DSMNRU PYQ is 100% free. Voluntary contributions via Sygil help cover domain and hosting costs. Clicking Support redirects you to Sygil (an external third-party platform governed by Sygil&#39;s own Privacy Policy and Terms).</p>
             <nav class="footer-links" aria-label="Footer">
-                <!-- <a href="/">Home</a>
-                <a href="download.html">Download App</a>
+                <a href="/">Home</a>
                 <a href="privacy.html">Privacy Policy</a>
-                <a href="terms.html">Terms &amp; Conditions</a> -->
+                <a href="terms.html">Terms &amp; Conditions</a>
+                <a href="privacy.html#grievance">Grievance / Takedown</a>
+                <a href="download.html">Download App</a>
+                <a href="https://www.sygil.app/dsmnrupyq/support" class="footer-support-link" target="_blank" rel="noopener noreferrer">Support (Sygil)</a>
+                <button type="button" class="footer-link-btn" data-open-consent>Privacy &amp; Cookie Settings</button>
             </nav>
             <div class="social-links">
-                <a href="https://whatsapp.com/channel/0029Vat8KYICxoAmUBFMaO0t" target="_blank" title="WhatsApp" aria-label="WhatsApp"><i class="fas fa-comments"></i></a>
+                <a href="https://whatsapp.com/channel/0029Vat8KYICxoAmUBFMaO0t" target="_blank" rel="noopener noreferrer" title="WhatsApp Channel" aria-label="WhatsApp Channel (opens in a new tab)"><i class="fas fa-comments" aria-hidden="true"></i></a>
             </div>
         </div>
     </footer>
 
+    <script defer src="/consent.js"></script>
     <script defer src="apk-config.js"></script>
     <script defer src="download.js"></script>
 </body>

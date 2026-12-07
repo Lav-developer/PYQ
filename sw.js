@@ -7,9 +7,10 @@
 //       hard refresh. skipWaiting()/clients.claim()/old-cache cleanup below
 //       make the new version take effect on a normal refresh.
 // User data and live archive API responses are deliberately never cached.
-const CACHE_NAME = 'dsmnru-archive-v11';
+// v12 — DPDP consent manager, compliance updates, security headers & WCAG styles.
+const CACHE_NAME = 'dsmnru-archive-v12';
 const APP_SHELL = [
-  '/', '/contributors.html', '/links.html', '/styles.css', '/manifest.json',
+  '/', '/contributors.html', '/links.html', '/styles.css', '/consent.js', '/manifest.json',
   '/img/icon-192.png', '/img/icon-512.png', '/img/icon-maskable-512.png'
 ];
 

@@ -439,7 +439,47 @@ async function ensureUserDocumentSynced(user) {
     }, { merge: true });
 }
 
+// ===== DPDP ACT CONSENT & ACCESSIBILITY HELPERS =====
+function hasOptionalConsent(category) {
+    if (category === 'essential') return true;
+    try {
+        if (window.DSMNRUConsent && typeof window.DSMNRUConsent.hasConsent === 'function') {
+            return window.DSMNRUConsent.hasConsent(category);
+        }
+        const raw = window.localStorage && window.localStorage.getItem('dsmnru_consent_v1');
+        if (!raw) return false;
+        const parsed = JSON.parse(raw);
+        return Boolean(parsed && parsed.version === '1.0' && parsed[category] === true);
+    } catch (err) {
+        return false;
+    }
+}
+
+function announceStatus(message) {
+    try {
+        let region = document.getElementById('srStatusAnnouncer');
+        if (!region) {
+            region = document.createElement('div');
+            region.id = 'srStatusAnnouncer';
+            region.className = 'visually-hidden';
+            region.setAttribute('role', 'status');
+            region.setAttribute('aria-live', 'polite');
+            region.setAttribute('aria-atomic', 'true');
+            document.body.appendChild(region);
+        }
+        region.textContent = '';
+        setTimeout(() => { if (region) region.textContent = String(message || ''); }, 30);
+    } catch (err) { /* ignore */ }
+}
+if (typeof window !== 'undefined') {
+    window.hasOptionalConsent = hasOptionalConsent;
+    window.announceStatus = announceStatus;
+}
+
 async function sendSubscriberToMakeOnce(uid, name, email, source) {
+    // DPDP Act: block non-essential third-party mailing-list sync unless the
+    // user has explicitly opted into the `marketing` consent category.
+    if (!hasOptionalConsent('marketing')) return false;
     if (!uid || !email) return false;
     await ensureFirestore();
 
@@ -592,11 +632,25 @@ function toggleProfileDropdown() {
 // Close dropdown when clicking outside
 document.addEventListener('click', function(event) {
     const profileSection = document.querySelector('.user-profile-section');
-    if (!profileSection.contains(event.target)) {
+    if (profileSection && !profileSection.contains(event.target)) {
         const dropdown = document.getElementById('profileDropdown');
         if (dropdown) dropdown.style.display = 'none';
         const profileButton = document.getElementById('profileBtn');
         if (profileButton) profileButton.setAttribute('aria-expanded', 'false');
+    }
+});
+
+// Close profile dropdown on Escape key and restore focus (WCAG 2.1 AA)
+document.addEventListener('keydown', function(event) {
+    if (event.key !== 'Escape') return;
+    const dropdown = document.getElementById('profileDropdown');
+    if (dropdown && dropdown.style.display !== 'none') {
+        dropdown.style.display = 'none';
+        const profileButton = document.getElementById('profileBtn');
+        if (profileButton) {
+            profileButton.setAttribute('aria-expanded', 'false');
+            profileButton.focus();
+        }
     }
 });
 
@@ -614,6 +668,18 @@ function closeLoginModal() {
 }
 
 async function signInWithGoogle(providerEntryPoint) {
+    if (providerEntryPoint === 'signup') {
+        const consentEl = document.getElementById('signupPrivacyConsent');
+        if (consentEl && !consentEl.checked) {
+            const errorDiv = document.getElementById('signupError');
+            if (errorDiv) {
+                errorDiv.textContent = 'Please check the privacy consent box above before creating an account.';
+                errorDiv.style.display = 'block';
+            }
+            consentEl.focus();
+            return;
+        }
+    }
     try {
         await ensureFirebase();
         const provider = new firebase.auth.GoogleAuthProvider();
@@ -786,7 +852,16 @@ document.getElementById('signupForm').addEventListener('submit', async function(
     const email = document.getElementById('signupEmail').value.trim();
     const password = document.getElementById('signupPassword').value;
     const confirmPassword = document.getElementById('signupConfirmPassword').value;
+    const consentCheckbox = document.getElementById('signupPrivacyConsent');
     const errorDiv = document.getElementById('signupError');
+
+    if (consentCheckbox && !consentCheckbox.checked) {
+        errorDiv.textContent = 'Please confirm your consent to process your email address as described in the Privacy Policy.';
+        errorDiv.style.display = 'block';
+        consentCheckbox.focus();
+        resetButton();
+        return;
+    }
 
     if (!email || !password || !confirmPassword) {
         errorDiv.textContent = 'Email, password, and password confirmation are required.';
@@ -830,10 +905,13 @@ document.getElementById('signupForm').addEventListener('submit', async function(
             createdAt: firebase.firestore.FieldValue.serverTimestamp(),
             phone: '',
             preferences: {},
-            role: 'user'
+            role: 'user',
+            privacyConsent: true,
+            consentVersion: '1.0',
+            consentTimestamp: new Date().toISOString()
         }, { merge: true });
 
-        // 2. Safely call the webhook ONLY after Firestore succeeds
+        // 2. Safely call the webhook ONLY after Firestore succeeds (and only with explicit marketing consent)
         await sendSubscriberToMakeOnce(user.uid, displayName, email, 'email-signup');
 
         closeSignupModal();
@@ -844,7 +922,7 @@ document.getElementById('signupForm').addEventListener('submit', async function(
             title: 'Account Created!',
             html: isGoogleUser(user)
                 ? '<p>Google account created successfully.</p><p>You can use the app immediately. No email verification is needed.</p>'
-                : `<p>Account created successfully!</p><p>A verification email has been sent to <strong>${email}</strong>.</p><p>Please check your email and click the verification link to activate your account.</p><p>You can add your name, course, and phone number later from your profile.</p>`,
+                : `<p>Account created successfully!</p><p>A verification email has been sent to <strong>${email}</strong>.</p><p>Please check your email and click the verification link to activate your account.</p><p>You can add your name and course anytime from your profile (phone number is strictly optional).</p>`,
             icon: 'success',
             confirmButtonText: 'OK'
         });
@@ -1023,8 +1101,9 @@ async function loadProfileRewards() {
     const errorDiv = document.getElementById('profileError');
     const successDiv = document.getElementById('profileSuccess');
 
-    if (!phone) {
-        errorDiv.textContent = 'Phone number is required.';
+    // Data minimization (DPDP Act): Phone number is strictly optional.
+    if (!name) {
+        errorDiv.textContent = 'Full name is required.';
         errorDiv.style.display = 'block';
         return;
     }
@@ -1130,29 +1209,181 @@ function openChangePasswordModal() {
     }
 });
 
+async function exportMyUserData() {
+    await ensureFirebase();
+    const user = auth && auth.currentUser ? auth.currentUser : currentUser;
+    if (!user) {
+        showAlert('Login Required', 'Please sign in to export your personal data.', 'info');
+        return;
+    }
+
+    announceStatus('Preparing your personal data export...');
+    let exportPayload = null;
+
+    try {
+        const idToken = typeof user.getIdToken === 'function' ? await user.getIdToken(true) : '';
+        if (idToken) {
+            const response = await fetch(buildApiUrl('/user/export'), {
+                method: 'GET',
+                headers: {
+                    'Authorization': `Bearer ${idToken}`,
+                    'Accept': 'application/json'
+                }
+            });
+            if (response.ok) {
+                exportPayload = await response.json();
+            } else {
+                console.warn('Worker /api/user/export returned HTTP ' + response.status + '; attempting local fallback.');
+            }
+        }
+    } catch (err) {
+        console.warn('Worker /api/user/export unavailable; attempting local fallback:', err && err.message);
+    }
+
+    // Fallback: assemble readable client-side records if Worker endpoint is unreachable.
+    if (!exportPayload) {
+        try {
+            await ensureFirestore();
+            const userSnap = await db.collection('users').doc(user.uid).get();
+            const profileData = userSnap && userSnap.exists ? userSnap.data() : null;
+            let rewardAccount = null;
+            let pointTransactions = [];
+            if (window.DSMNRUPoints && user.email) {
+                const emailNorm = window.DSMNRUPoints.normalizeRewardEmail(user.email);
+                const accountKey = window.DSMNRUPoints.rewardAccountKey(emailNorm);
+                try {
+                    const raSnap = await db.collection('reward_accounts').doc(accountKey).get();
+                    if (raSnap && raSnap.exists) rewardAccount = raSnap.data();
+                } catch (_) { /* ignore */ }
+                try {
+                    const txSnap = await db.collection('point_transactions').where('email', '==', emailNorm).get();
+                    pointTransactions = (txSnap && txSnap.docs) ? txSnap.docs.map(d => ({ id: d.id, ...d.data() })) : [];
+                } catch (_) { /* ignore */ }
+            }
+            exportPayload = {
+                schemaVersion: '1.0',
+                exportedAt: new Date().toISOString(),
+                source: 'client-fallback',
+                legalBasis: 'Digital Personal Data Protection Act, 2023 (Section 11 — Right to Access Personal Data)',
+                account: {
+                    uid: user.uid,
+                    email: user.email || null,
+                    displayName: user.displayName || null,
+                    emailVerified: Boolean(user.emailVerified)
+                },
+                profile: profileData,
+                contributorRewards: {
+                    account: rewardAccount,
+                    transactions: pointTransactions
+                }
+            };
+        } catch (fallbackErr) {
+            showAlert('Export Failed', 'Unable to export your data right now. Please try again or email contact@dsmnrupyq.lovie.me.', 'error');
+            return;
+        }
+    }
+
+    // Append browser-local consent preference snapshot for complete transparency.
+    try {
+        const consentRaw = localStorage.getItem('dsmnru_consent_v1');
+        exportPayload.localBrowserConsent = consentRaw ? JSON.parse(consentRaw) : null;
+    } catch (_) { /* ignore */ }
+
+    const jsonString = JSON.stringify(exportPayload, null, 2);
+    const blob = new Blob([jsonString], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `dsmnru-pyq-my-data-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+
+    announceStatus('Your personal data JSON export has been downloaded.');
+    showAlert('Data Export Ready', 'Your personal data has been downloaded as a JSON file.', 'success');
+}
+
 function deleteAccountConfirm() {
     showAlert({
-        title: 'Delete Account?',
-        text: 'This action cannot be undone. All your data will be permanently deleted.',
+        title: 'Delete Account & Erase Data?',
+        text: 'This permanently deletes your profile, points balance/history, comments, requests, and Firebase login under the DPDP Act. Historical approved submissions are anonymized. This cannot be undone.',
         icon: 'warning',
         showCancelButton: true,
         confirmButtonColor: '#d33',
-        cancelButtonColor: '#3085d6',
-        confirmButtonText: 'Yes, delete my account'
+        cancelButtonColor: '#334155',
+        confirmButtonText: 'Yes, erase my account & data'
     }).then(async (result) => {
-        if (result.isConfirmed) {
-            try {
-                await ensureFirebase();
-                await ensureFirestore();
-                const user = auth.currentUser;
-                await db.collection('users').doc(user.uid).delete();
-                await user.delete();
-                showAlert('Deleted', 'Your account has been deleted.', 'success');
-            } catch (error) {
-                showAlert('Error', error.message, 'error');
+        if (!result.isConfirmed) return;
+        try {
+            await ensureFirebase();
+            await ensureFirestore();
+            const user = auth.currentUser;
+            if (!user) {
+                showAlert('Not Signed In', 'Please sign in again to delete your account.', 'info');
+                return;
             }
+
+            announceStatus('Deleting your account and erasing personal data...');
+            let serverDeletedAuth = false;
+            try {
+                const idToken = typeof user.getIdToken === 'function' ? await user.getIdToken(true) : '';
+                if (idToken) {
+                    const res = await fetch(buildApiUrl('/user/delete'), {
+                        method: 'POST',
+                        headers: {
+                            'Authorization': `Bearer ${idToken}`,
+                            'Content-Type': 'application/json'
+                        }
+                    });
+                    if (res.ok) {
+                        const data = await res.json().catch(() => ({}));
+                        serverDeletedAuth = Boolean(data && data.deleted && data.deleted.authAccountDeleted);
+                    }
+                }
+            } catch (workerErr) {
+                console.warn('Worker /api/user/delete fallback to client deletion:', workerErr && workerErr.message);
+            }
+
+            // Ensure Firestore user profile doc is deleted client-side if still present.
+            try {
+                await db.collection('users').doc(user.uid).delete();
+            } catch (_) { /* may already be deleted by Worker */ }
+
+            // Ensure Firebase Auth account is deleted client-side if Worker couldn't remove it.
+            if (!serverDeletedAuth) {
+                try {
+                    await user.delete();
+                } catch (authErr) {
+                    if (authErr && (authErr.code === 'auth/user-not-found' || authErr.code === 'auth/user-token-expired')) {
+                        // Already deleted on the server.
+                    } else if (authErr && authErr.code === 'auth/requires-recent-login') {
+                        throw new Error('For security, please log out, log back in, and click Delete Account again (or email contact@dsmnrupyq.lovie.me for erasure).');
+                    } else {
+                        throw authErr;
+                    }
+                }
+            } else {
+                try { await auth.signOut(); } catch (_) { /* ignore */ }
+            }
+
+            try { localStorage.removeItem('profileCompletionDismissed'); } catch (_) { /* ignore */ }
+            ['profileModal', 'settingsModal'].forEach(id => {
+                const el = document.getElementById(id);
+                const inst = el && window.bootstrap && bootstrap.Modal.getInstance(el);
+                if (inst) inst.hide();
+            });
+
+            announceStatus('Your account and personal data have been permanently deleted.');
+            showAlert('Account Deleted', 'Your account and associated personal data have been erased.', 'success');
+        } catch (error) {
+            showAlert('Deletion Error', (error && error.message) || 'Could not complete deletion. Contact contact@dsmnrupyq.lovie.me.', 'error');
         }
     });
+}
+if (typeof window !== 'undefined') {
+    window.exportMyUserData = exportMyUserData;
+    window.deleteAccountConfirm = deleteAccountConfirm;
 }
 
 // ===== EMAIL VERIFICATION FUNCTIONS =====
@@ -1343,12 +1574,12 @@ async function checkEmailVerification() {
 function isProfileComplete(userData) {
     if (!userData) return false;
     
-    // Check if all required fields are present and not empty
+    // Data minimization (DPDP Act): only Name and Course are considered for
+    // profile completeness — Phone Number is strictly optional.
     const hasName = userData.name && userData.name.trim() && userData.name !== 'User';
     const hasCourse = userData.course && userData.course.trim();
-    const hasPhone = userData.phone && userData.phone.trim();
     
-    return hasName && hasCourse && hasPhone;
+    return Boolean(hasName && hasCourse);
 }
 
 async function checkAndShowProfileCompletionReminder() {
@@ -1431,13 +1662,20 @@ function logout() {
     });
 }
 
-// User Upload Handler
+// User Upload Handler — strict MIME allowlist matching Cloudflare Worker
+const ALLOWED_UPLOAD_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
 function isImageFile(file) {
-    return !!file && typeof file.type === 'string' && file.type.startsWith('image/');
+    if (!file || typeof file.type !== 'string') return false;
+    const mime = file.type.split(';')[0].trim().toLowerCase();
+    return ALLOWED_UPLOAD_IMAGE_MIMES.has(mime);
 }
 
 function isPdfFile(file) {
-    return !!file && (file.type === 'application/pdf' || /\.pdf$/i.test(file.name || ''));
+    if (!file) return false;
+    const mime = typeof file.type === 'string' ? file.type.split(';')[0].trim().toLowerCase() : '';
+    if (mime === 'application/pdf') return true;
+    return mime === '' && /\.pdf$/i.test(file.name || '');
 }
 
 function formatFileSize(bytes) {
@@ -1816,6 +2054,20 @@ function setupUserUploadHandler() {
             return;
         }
 
+        const privacyConsentEl = document.getElementById('uploadPrivacyConsent');
+        if (privacyConsentEl && !privacyConsentEl.checked) {
+            alert('Please confirm your consent to process your Name and Email for moderation and +10 contributor points.');
+            privacyConsentEl.focus();
+            return;
+        }
+
+        const contentDeclarationEl = document.getElementById('uploadContentDeclaration');
+        if (contentDeclarationEl && !contentDeclarationEl.checked) {
+            alert('Please confirm the declaration that this is an authentic past educational document containing no private personal data or prohibited material.');
+            contentDeclarationEl.focus();
+            return;
+        }
+
         if (!selectedFiles.length) {
             alert('Please select a PDF or images');
             return;
@@ -1827,7 +2079,7 @@ function setupUserUploadHandler() {
         const maxFinalPdfSize = 10 * 1024 * 1024;
 
         if (unsupportedFiles.length) {
-            alert('Only PDF or image files are allowed.');
+            alert('Only PDF, JPEG, PNG, or WebP files are allowed.');
             return;
         }
 
@@ -1938,9 +2190,14 @@ function setupUserUploadHandler() {
                 email: userEmail,
                 userId: currentUser ? currentUser.uid : '',
                 fileName: file.name,
+                mimeType: file.type || 'application/pdf',
                 downloadUrl: fileUrl,
                 fileSize: file.size,
                 uploadedAt: firebase.firestore.FieldValue.serverTimestamp(),
+                privacyConsent: true,
+                contentDeclaration: true,
+                consentVersion: '1.0',
+                consentTimestamp: new Date().toISOString(),
                 // Review state only. Points/ledger entries are written by the
                 // admin panel inside a Firestore transaction — never here.
                 status: points.SUBMISSION_STATUS.PENDING
@@ -2332,13 +2589,26 @@ document.addEventListener('DOMContentLoaded', function() {
 
                 contributorsGrid.innerHTML = '';
                 
-                (contributors || []).forEach(contributor => {
+                (contributors || []).forEach(rawContributor => {
+                    const contributor = (window.DSMNRUPoints && typeof window.DSMNRUPoints.toPublicContributor === 'function')
+                        ? window.DSMNRUPoints.toPublicContributor(rawContributor)
+                        : {
+                            name: String((rawContributor && rawContributor.name) || '').replace(/@[^\s]+/g, ''),
+                            avatar: (rawContributor && rawContributor.avatar) || '',
+                            role: (rawContributor && rawContributor.role) || '',
+                            points: Number(rawContributor && rawContributor.points) || 0
+                        };
+                    if (!contributor) return;
                     const card = document.createElement('div');
                     card.className = 'contributor-card';
+                    const pointsHtml = contributor.points > 0
+                        ? `<p class="contributor-points small mb-0 mt-1"><i class="fas fa-trophy me-1" aria-hidden="true"></i>${escapeHtml(String(contributor.points))} pts</p>`
+                        : '';
                     card.innerHTML = `
-                        <div class="contributor-avatar">${escapeHtml(contributor.avatar || '')}</div>
+                        <div class="contributor-avatar" aria-hidden="true">${escapeHtml(contributor.avatar || '')}</div>
                         <h5>${escapeHtml(contributor.name || '')}</h5>
                         <p class="contributor-role">${escapeHtml(contributor.role || '')}</p>
+                        ${pointsHtml}
                     `;
                     contributorsGrid.appendChild(card);
                 });
@@ -3333,9 +3603,9 @@ function showToolInfo(toolId) {
 // Expose to global scope for inline onclick handlers
 window.showToolInfo = showToolInfo;
 
-// Enhanced analytics for tool usage
+// Enhanced analytics for tool usage (blocked unless explicit analytics consent is granted)
 function trackToolUsage(toolName, action) {
-    // Track tool usage for analytics
+    if (!hasOptionalConsent('analytics')) return;
     if (typeof gtag !== 'undefined') {
         gtag('event', 'tool_interaction', {
             'tool_name': toolName,
@@ -3343,8 +3613,6 @@ function trackToolUsage(toolName, action) {
             'page_location': window.location.href
         });
     }
-    
-    console.log(`Tool Usage: ${toolName} - ${action}`);
 }
 
     // Floating Dashboard Button Functionality
@@ -3858,67 +4126,208 @@ function toggleChatWidget() {
 
 })();
 
-/* ======================== FEEDBACK MODULE (Report Broken Links & Request PYQs) ======================== */
+/* ======================== FEEDBACK & TAKEDOWN MODULE (Broken Links, PYQ Requests & IT Rules 2021 Takedown) ======================== */
 
-// Function to open Report Broken Link modal
-window.openReportBrokenLinkModal = function(title = '', course = '') {
-    if (currentUser && requiresEmailVerification(currentUser)) { showEmailVerificationPrompt(); return; }
-    if (!currentUser) { openLoginModal(); return; }
-    const modal = new bootstrap.Modal(document.getElementById('reportBrokenLinkModal'));
-    if (title) document.getElementById('reportTitle').value = title;
-    if (course) document.getElementById('reportCourse').value = course;
+const TAKEDOWN_CATEGORIES = new Set([
+    'copyright_takedown',
+    'privacy_takedown',
+    'prohibited_content',
+    'grievance'
+]);
+
+function syncReportModalCategoryUI() {
+    const categoryEl = document.getElementById('reportCategory');
+    const type = categoryEl ? categoryEl.value : 'broken_link';
+    const isTakedown = TAKEDOWN_CATEGORIES.has(type);
+
+    const titleLabel = document.getElementById('reportBrokenLinkModalLabel');
+    if (titleLabel) {
+        titleLabel.innerHTML = isTakedown
+            ? '<i class="fas fa-gavel me-2" aria-hidden="true"></i> Copyright / Privacy Takedown &amp; Grievance'
+            : '<i class="fas fa-unlink me-2" aria-hidden="true"></i> Report Issue / Takedown Request';
+    }
+
+    const slaNotice = document.getElementById('reportTakedownSlaNotice');
+    if (slaNotice) {
+        slaNotice.style.display = isTakedown ? 'block' : 'none';
+    }
+
+    const complainantGroup = document.getElementById('reportComplainantGroup');
+    if (complainantGroup) {
+        complainantGroup.style.display = isTakedown ? 'block' : 'none';
+    }
+
+    const emailInput = document.getElementById('reportEmail');
+    const emailLabel = document.getElementById('reportEmailLabel');
+    if (emailInput) {
+        emailInput.required = isTakedown;
+    }
+    if (emailLabel) {
+        emailLabel.innerHTML = isTakedown
+            ? 'Your Contact Email <span class="text-danger">*</span> (for 24h acknowledgement)'
+            : 'Your Email (optional, for follow-up)';
+    }
+
+    const courseInput = document.getElementById('reportCourse');
+    if (courseInput) {
+        courseInput.required = !isTakedown;
+    }
+}
+
+// Public: Report Broken Link / Takedown / Grievance modal (no login forced so
+// rights holders and affected individuals can file IT Rules 2021 notices freely)
+window.openReportBrokenLinkModal = function(title = '', course = '', category = 'broken_link') {
+    const modalEl = document.getElementById('reportBrokenLinkModal');
+    if (!modalEl) return;
+    const categoryEl = document.getElementById('reportCategory');
+    if (categoryEl && category) categoryEl.value = category;
+    if (title && document.getElementById('reportTitle')) document.getElementById('reportTitle').value = title;
+    if (course && document.getElementById('reportCourse')) document.getElementById('reportCourse').value = course;
+    const urlEl = document.getElementById('reportPaperUrl');
+    if (urlEl && !urlEl.value) urlEl.value = window.location.href;
+    const emailEl = document.getElementById('reportEmail');
+    if (emailEl && !emailEl.value && currentUser && currentUser.email) {
+        emailEl.value = currentUser.email;
+    }
+    syncReportModalCategoryUI();
+    const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
     modal.show();
+};
+
+window.openTakedownModal = function(title = '', course = '', category = 'copyright_takedown') {
+    window.openReportBrokenLinkModal(title, course, category);
 };
 
 // Function to open Request PYQ modal
 window.openRequestPyqModal = function() {
     if (currentUser && requiresEmailVerification(currentUser)) { showEmailVerificationPrompt(); return; }
-    if (!currentUser) { openLoginModal(); return; }
-    const modal = new bootstrap.Modal(document.getElementById('requestPyqModal'));
+    const modalEl = document.getElementById('requestPyqModal');
+    if (!modalEl) return;
+    const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
     modal.show();
 };
 
-// Handle Report Broken Link form submission
+async function submitPublicReportViaWorker(payload) {
+    const headers = { 'Content-Type': 'application/json' };
+    try {
+        if (currentUser && typeof currentUser.getIdToken === 'function') {
+            const token = await currentUser.getIdToken();
+            if (token) headers['Authorization'] = `Bearer ${token}`;
+        }
+    } catch (_) { /* proceed unauthenticated */ }
+
+    const response = await fetch(buildApiUrl('/report'), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload)
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+        const err = new Error(data.error || `Request failed (${response.status})`);
+        err.status = response.status;
+        throw err;
+    }
+    return data;
+}
+
+// Handle Report Broken Link / Takedown & Request PYQ form submissions
 document.addEventListener('DOMContentLoaded', function() {
+    const reportCategoryEl = document.getElementById('reportCategory');
+    if (reportCategoryEl) {
+        reportCategoryEl.addEventListener('change', syncReportModalCategoryUI);
+        syncReportModalCategoryUI();
+    }
+
     const reportForm = document.getElementById('reportBrokenLinkForm');
     if (reportForm) {
         reportForm.addEventListener('submit', async function(e) {
             e.preventDefault();
             
+            const type = (document.getElementById('reportCategory') || {}).value || 'broken_link';
+            const isTakedown = TAKEDOWN_CATEGORIES.has(type);
             const title = document.getElementById('reportTitle').value.trim();
             const course = document.getElementById('reportCourse').value.trim();
             const details = document.getElementById('reportDetails').value.trim();
             const email = document.getElementById('reportEmail').value.trim();
-            
-            if (!title || !course || !details) {
-                showFeedbackError('reportBrokenLinkError', 'Please fill in all required fields');
+            const complainantName = ((document.getElementById('reportComplainantName') || {}).value || '').trim();
+            const paperUrl = ((document.getElementById('reportPaperUrl') || {}).value || '').trim();
+            const consentEl = document.getElementById('reportPrivacyConsent');
+
+            if (consentEl && !consentEl.checked) {
+                showFeedbackError('reportBrokenLinkError', 'Please check the privacy consent box before submitting.');
+                consentEl.focus();
                 return;
             }
             
+            if (!title || (!isTakedown && !course) || !details) {
+                showFeedbackError('reportBrokenLinkError', 'Please fill in all required fields.');
+                return;
+            }
+
+            if (isTakedown && !email) {
+                showFeedbackError('reportBrokenLinkError', 'Please enter a contact email so our Grievance Officer can send your 24-hour acknowledgement.');
+                document.getElementById('reportEmail').focus();
+                return;
+            }
+            
+            const payload = {
+                type: type,
+                title: title,
+                course: course || 'General',
+                details: details,
+                complainantName: complainantName || null,
+                paperUrl: paperUrl || null,
+                email: email || null,
+                privacyConsent: true,
+                consentVersion: '1.0'
+            };
+
             try {
-                // Submit to Firestore
-                await ensureFirestore();
-                await db.collection('feedback').add({
-                    type: 'broken_link',
-                    title: title,
-                    course: course,
-                    details: details,
-                    email: email || null,
-                    userId: currentUser ? currentUser.uid : null,
-                    userEmail: currentUser ? currentUser.email : null,
-                    createdAt: firebase.firestore.FieldValue.serverTimestamp(),
-                    status: 'new'
-                });
+                let referenceId = '';
+                try {
+                    const res = await submitPublicReportViaWorker(payload);
+                    referenceId = res.referenceId || '';
+                } catch (workerErr) {
+                    // Reject validation/rate-limit errors directly instead of falling back.
+                    if (workerErr && (workerErr.status === 400 || workerErr.status === 429)) {
+                        throw workerErr;
+                    }
+                    // Fallback to direct Firestore write for verified signed-in users.
+                    if (currentUser && !requiresEmailVerification(currentUser)) {
+                        await ensureFirestore();
+                        const docRef = await db.collection('feedback').add({
+                            ...payload,
+                            priority: isTakedown ? 'high' : 'normal',
+                            userId: currentUser.uid,
+                            userEmail: currentUser.email,
+                            consentTimestamp: new Date().toISOString(),
+                            createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+                            status: 'new'
+                        });
+                        if (docRef && docRef.id) {
+                            referenceId = `GRV-${docRef.id.slice(0, 8).toUpperCase()}`;
+                        }
+                    } else {
+                        throw new Error('Service temporarily unavailable. For urgent takedowns, email contact@dsmnrupyq.lovie.me directly.');
+                    }
+                }
                 
-                showFeedbackSuccess('reportBrokenLinkSuccess', 'Thank you! We\'ll look into this issue.');
+                const successMsg = isTakedown
+                    ? `Takedown / grievance request logged${referenceId ? ` (Ref: ${referenceId})` : ''}. We acknowledge within 24 hours, review urgent privacy/copyright notices within 24–72 hours, and resolve within 15 days.`
+                    : `Thank you! Your report has been submitted${referenceId ? ` (Ref: ${referenceId})` : ''}. We'll look into this issue.`;
+                showFeedbackSuccess('reportBrokenLinkSuccess', successMsg);
+                announceStatus(successMsg);
                 reportForm.reset();
+                syncReportModalCategoryUI();
                 setTimeout(() => {
-                    document.getElementById('reportBrokenLinkSuccess').style.display = 'none';
-                    bootstrap.Modal.getInstance(document.getElementById('reportBrokenLinkModal')).hide();
-                }, 2000);
+                    const el = document.getElementById('reportBrokenLinkSuccess');
+                    if (el) el.style.display = 'none';
+                    const inst = bootstrap.Modal.getInstance(document.getElementById('reportBrokenLinkModal'));
+                    if (inst) inst.hide();
+                }, isTakedown ? 4500 : 2500);
             } catch (error) {
                 console.error('Error submitting report:', error);
-                showFeedbackError('reportBrokenLinkError', 'Failed to submit report. Please try again.');
+                showFeedbackError('reportBrokenLinkError', (error && error.message) || 'Failed to submit report. You may also email contact@dsmnrupyq.lovie.me.');
             }
         });
     }
@@ -3934,37 +4343,64 @@ document.addEventListener('DOMContentLoaded', function() {
             const semester = document.getElementById('requestSemester').value.trim();
             const session = document.getElementById('requestSession').value.trim();
             const email = document.getElementById('requestEmail2').value.trim();
-            
-            if (!course || !subject || !semester) {
-                showFeedbackError('requestPyqError', 'Please fill in all required fields');
+            const consentEl = document.getElementById('requestPrivacyConsent');
+
+            if (consentEl && !consentEl.checked) {
+                showFeedbackError('requestPyqError', 'Please check the privacy consent box before submitting your request.');
+                consentEl.focus();
                 return;
             }
             
+            if (!course || !subject || !semester) {
+                showFeedbackError('requestPyqError', 'Please fill in all required fields.');
+                return;
+            }
+
+            const payload = {
+                type: 'pyq_request',
+                course: course,
+                subject: subject,
+                semester: semester,
+                session: session || null,
+                email: email || null,
+                privacyConsent: true,
+                consentVersion: '1.0'
+            };
+            
             try {
-                // Submit to Firestore
-                await ensureFirestore();
-                await db.collection('feedback').add({
-                    type: 'pyq_request',
-                    course: course,
-                    subject: subject,
-                    semester: semester,
-                    session: session || null,
-                    email: email || null,
-                    userId: currentUser ? currentUser.uid : null,
-                    userEmail: currentUser ? currentUser.email : null,
-                    createdAt: firebase.firestore.FieldValue.serverTimestamp(),
-                    status: 'new'
-                });
+                try {
+                    await submitPublicReportViaWorker(payload);
+                } catch (workerErr) {
+                    if (workerErr && (workerErr.status === 400 || workerErr.status === 429)) {
+                        throw workerErr;
+                    }
+                    if (currentUser && !requiresEmailVerification(currentUser)) {
+                        await ensureFirestore();
+                        await db.collection('feedback').add({
+                            ...payload,
+                            userId: currentUser.uid,
+                            userEmail: currentUser.email,
+                            consentTimestamp: new Date().toISOString(),
+                            createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+                            status: 'new'
+                        });
+                    } else {
+                        throw new Error('Could not submit request right now. Please sign in or try again shortly.');
+                    }
+                }
                 
                 showFeedbackSuccess('requestPyqSuccess', 'Thank you! We\'ll try to find this PYQ for you.');
+                announceStatus('Your PYQ request has been submitted.');
                 requestForm.reset();
                 setTimeout(() => {
-                    document.getElementById('requestPyqSuccess').style.display = 'none';
-                    bootstrap.Modal.getInstance(document.getElementById('requestPyqModal')).hide();
-                }, 2000);
+                    const el = document.getElementById('requestPyqSuccess');
+                    if (el) el.style.display = 'none';
+                    const inst = bootstrap.Modal.getInstance(document.getElementById('requestPyqModal'));
+                    if (inst) inst.hide();
+                }, 2500);
             } catch (error) {
                 console.error('Error submitting request:', error);
-                showFeedbackError('requestPyqError', 'Failed to submit request. Please try again.');
+                showFeedbackError('requestPyqError', (error && error.message) || 'Failed to submit request. Please try again.');
             }
         });
     }

@@ -720,12 +720,21 @@
         }
     }
 
-    function openReportModal(p){
+    function openReportModal(p, category){
         const modalEl = document.getElementById('reportBrokenLinkModal');
+        const categoryEl = document.getElementById('reportCategory');
+        if (categoryEl) {
+            categoryEl.value = category || 'broken_link';
+            categoryEl.dispatchEvent(new Event('change'));
+        }
         document.getElementById('reportTitle').value = p.title || '';
         document.getElementById('reportCourse').value = (p.course || '') + (p.semester ? ' ' + p.semester : '') + (p.session ? ' ' + p.session : '');
+        const urlEl = document.getElementById('reportPaperUrl');
+        if (urlEl) urlEl.value = window.location.href;
         document.getElementById('reportDetails').value = '';
         document.getElementById('reportEmail').value = currentUser ? currentUser.email : '';
+        const consentEl = document.getElementById('reportPrivacyConsent');
+        if (consentEl) consentEl.checked = false;
         document.getElementById('reportBrokenLinkError').style.display='none';
         document.getElementById('reportBrokenLinkSuccess').style.display='none';
         const modal = bootstrap.Modal.getOrCreateInstance(modalEl);

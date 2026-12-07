@@ -413,6 +413,8 @@ export function renderSeoPaperHtml(template, paper, slug, relatedItems = []) {
   html = replaceElementContent(html, 'h1', 'paperTitle', escapeHtml(paper.title));
   html = replaceWholeElement(html, 'section', 'seoPaperContent', serverRenderedContent(paper, relatedItems));
   html = replaceAttribute(html, 'div', 'paperLoading', 'style', 'display:none;');
+  // On /pyq/<slug>, ensure relative footer/legal links resolve at the site root.
+  html = html.replace(/href="(download\.html|privacy\.html(?:#[^"]*)?|terms\.html(?:#[^"]*)?)"/gi, 'href="/$1"');
   return html;
 }
 
@@ -421,12 +423,15 @@ function basicSeoPage({ title, description, robots, heading, message, status }) 
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)}</title><meta name="description" content="${escapeHtml(description)}"><meta name="robots" content="${robots}">
 <link rel="canonical" href="${PUBLIC_SITE_ORIGIN}/"><link rel="stylesheet" href="${PUBLIC_SITE_ORIGIN}/styles.css"></head>
-<body><main class="container paper-page"><section class="paper-error"><i class="fas fa-folder-open"></i><h1 style="color:#f8fafc; margin:8px 0;">${escapeHtml(heading)}</h1><p style="color:rgba(203,213,225,0.72);">${escapeHtml(message)}</p><a href="/" class="btn-paper btn-paper-primary">Browse All PYQs</a></section></main></body></html>`, {
+<body><main class="container paper-page"><section class="paper-error"><i class="fas fa-folder-open"></i><h1 style="color:#f8fafc; margin:8px 0;">${escapeHtml(heading)}</h1><p style="color:rgba(203,213,225,0.84);">${escapeHtml(message)}</p><a href="/" class="btn-paper btn-paper-primary">Browse All PYQs</a></section></main></body></html>`, {
     status,
     headers: {
       'Content-Type': 'text/html; charset=UTF-8',
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+      'Permissions-Policy': 'geolocation=(), microphone=(), camera=(), payment=(), usb=()',
       'X-Robots-Tag': robots,
     },
   });

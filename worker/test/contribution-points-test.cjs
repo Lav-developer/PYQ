@@ -363,16 +363,32 @@ async function bootPublic() {
   return { window, auth: authMock, requestedUrls };
 }
 
-function fillUploadForm(window, { name, email, title = 'B.A. 1st Sem History {2024-25}' }, resetThrottle = true) {
+function fillUploadForm(
+  window,
+  {
+    name,
+    email,
+    title = 'B.A. 1st Sem History {2024-25}',
+    privacyConsent = true,
+    contentDeclaration = true,
+  },
+  resetThrottle = true
+) {
   const setValue = (id, value) => {
     const el = window.document.getElementById(id);
     if (el) el.value = value;
+  };
+  const setChecked = (id, value) => {
+    const el = window.document.getElementById(id);
+    if (el) el.checked = !!value;
   };
   setValue('uploadTitle', title);
   setValue('uploadName', name);
   setValue('uploadEmail', email);
   setValue('uploadCourse', 'B.A.');
   setValue('uploadSemester', '1st');
+  setChecked('uploadPrivacyConsent', privacyConsent);
+  setChecked('uploadContentDeclaration', contentDeclaration);
 
   const file = new window.File([new Uint8Array([0x25, 0x50, 0x44, 0x46])], 'history-2024.pdf', {
     type: 'application/pdf',
@@ -433,11 +449,19 @@ function fillUploadForm(window, { name, email, title = 'B.A. 1st Sem History {20
     /Submission received/.test(pw.document.getElementById('uploadStatusMessage').innerHTML)
     && /will be credited/.test(pw.document.getElementById('uploadStatusMessage').innerHTML));
 
-  // ── 3. Email is required ────────────────────────────────────────────
+  // ── 3. Email & compliance consents are required ────────────────────
   console.log('\n4. Validation');
   fillUploadForm(pw, { name: 'No Email', email: '   ' });
   await wait(120);
   check('upload without an email is rejected', Object.keys(store.pendingUploads).length === 1);
+
+  fillUploadForm(pw, { name: 'No Consent', email: 'noconsent@example.com', privacyConsent: false });
+  await wait(120);
+  check('upload without DPDP privacy consent is rejected', Object.keys(store.pendingUploads).length === 1);
+
+  fillUploadForm(pw, { name: 'No Declaration', email: 'nodecl@example.com', contentDeclaration: false });
+  await wait(120);
+  check('upload without IT Rules content declaration is rejected', Object.keys(store.pendingUploads).length === 1);
 
   // ── 4. Non-admin cannot approve ─────────────────────────────────────
   console.log('\n5. Authorization');

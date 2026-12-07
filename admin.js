@@ -2279,6 +2279,7 @@ function filterFeedback(type) {
         const isActive = btn.getAttribute('data-filter') === type;
         btn.classList.toggle('active', isActive);
         btn.classList.toggle('btn-primary', isActive);
+        btn.classList.toggle('btn-outline-danger', !isActive && btn.getAttribute('data-filter')==='takedown');
         btn.classList.toggle('btn-outline-warning', !isActive && btn.getAttribute('data-filter')==='broken_link');
         btn.classList.toggle('btn-outline-info', !isActive && btn.getAttribute('data-filter')==='pyq_request');
         btn.classList.toggle('btn-outline-light', !isActive && (btn.getAttribute('data-filter')==='all' || btn.getAttribute('data-filter')==='new'));
@@ -2388,7 +2389,17 @@ function renderFeedback() {
 
     let filtered = allFeedback;
     
-    if (feedbackFilter === 'broken_link') {
+    const takedownTypes = new Set(['copyright_takedown', 'privacy_takedown', 'prohibited_content', 'grievance']);
+    const takedownLabels = {
+        copyright_takedown: 'COPYRIGHT TAKEDOWN',
+        privacy_takedown: 'PRIVACY / PII TAKEDOWN',
+        prohibited_content: 'PROHIBITED CONTENT REPORT',
+        grievance: 'GRIEVANCE REDRESSAL'
+    };
+
+    if (feedbackFilter === 'takedown') {
+        filtered = allFeedback.filter(f => takedownTypes.has(f.type));
+    } else if (feedbackFilter === 'broken_link') {
         filtered = allFeedback.filter(f => f.type === 'broken_link');
     } else if (feedbackFilter === 'pyq_request') {
         filtered = allFeedback.filter(f => f.type === 'pyq_request');
@@ -2402,12 +2413,27 @@ function renderFeedback() {
     }
 
     list.innerHTML = filtered.map(feedback => {
-        const createdDate = feedback.createdAt ? new Date(feedback.createdAt.toDate()).toLocaleString() : 'Unknown';
+        const createdDate = feedback.createdAt
+            ? (typeof feedback.createdAt.toDate === 'function'
+                ? new Date(feedback.createdAt.toDate()).toLocaleString()
+                : new Date(feedback.createdAt).toLocaleString())
+            : 'Unknown';
         const isNew = feedback.status === 'new';
+        const isTakedown = takedownTypes.has(feedback.type);
         const isBroken = feedback.type === 'broken_link';
 
         let content = '';
-        if (isBroken) {
+        if (isTakedown) {
+            content = `
+                <div class="resource-kicker text-danger"><i class="fas fa-gavel me-1" aria-hidden="true"></i>${takedownLabels[feedback.type] || 'TAKEDOWN / GRIEVANCE'} · SLA 24h ack / 15d max</div>
+                <p class="resource-title"><strong>Document / Subject:</strong> ${escapeHtml(feedback.title || 'N/A')}</p>
+                ${feedback.complainantName ? `<p class="resource-detail"><strong>Complainant:</strong> ${escapeHtml(feedback.complainantName)}</p>` : ''}
+                <p class="resource-detail"><strong>Course:</strong> ${escapeHtml(feedback.course || 'General')}</p>
+                ${feedback.paperUrl ? `<p class="resource-detail"><strong>Reference URL:</strong> <code>${escapeHtml(feedback.paperUrl)}</code></p>` : ''}
+                <p class="resource-detail"><strong>Details:</strong> ${escapeHtml(feedback.details || '')}</p>
+                ${feedback.email ? `<p class="resource-detail"><strong>Contact Email:</strong> <code>${escapeHtml(feedback.email)}</code></p>` : ''}
+            `;
+        } else if (isBroken) {
             content = `
                 <div class="resource-kicker">BROKEN LINK REPORT</div>
                 <p class="resource-title"><strong>Document:</strong> ${escapeHtml(feedback.title || 'N/A')}</p>
@@ -2427,13 +2453,14 @@ function renderFeedback() {
         }
 
         return `
-            <div class="resource-card">
+            <div class="resource-card"${isTakedown ? ' style="border-color: rgba(248,113,113,0.45);"' : ''}>
                 <div class="resource-top">
                     <div>
                         ${content}
                     </div>
                     <div class="resource-actions">
-                        ${isNew ? `<span class="badge bg-warning">New</span>` : ''}
+                        ${isTakedown ? `<span class="badge bg-danger me-1">Priority</span>` : ''}
+                        ${isNew ? `<span class="badge bg-warning text-dark">New</span>` : ''}
                     </div>
                 </div>
                 <div class="resource-meta mt-2">

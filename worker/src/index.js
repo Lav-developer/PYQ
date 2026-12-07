@@ -6,11 +6,20 @@ import { readDocumentType, validateDocumentType } from './document-types.js';
  *   GET /api/health          — Health check
  *   GET /api/pyqs            — List PYQs (pagination, sorting, filters)
  *   GET /api/pyqs/search     — Search PYQs
- *   GET /api/pyqs/:id        — Single PYQ detail (full doc with file URLs)
- *   GET /api/contributors    — Contributors list
+ *   GET /api/pyqs/:id        — Single PYQ detail (PII-sanitized public doc)
+ *   GET /api/contributors    — Contributors list (PII-sanitized: names & points only)
  *   GET /api/courses         — Course catalog
  *   GET /api/homepage        — Homepage summary (recent, trending, course counts)
  *   GET /api/stats           — Aggregated stats
+ *   POST /api/upload         — Public upload validation & staging proxy (rate-limited,
+ *                             strict MIME/magic-byte check, <= 10 MB, consent flags)
+ *   POST /api/report         — Public broken-link / PYQ request / Copyright & Privacy
+ *                             Takedown notice (no login required, rate-limited,
+ *                             IT Rules 2021 24h ack email via Resend)
+ *   GET /api/user/export     — DPDP Act Data Principal right to access (JSON export,
+ *                             authenticated Firebase user token, no-store)
+ *   POST|DELETE /api/user/delete — DPDP Act Data Principal right to erasure (erases/
+ *                             anonymizes Firestore records + deletes Firebase Auth user)
  *   POST /api/invalidate     — Invalidate cache (Firebase admin-token only)
  *   POST /api/notify         — Send FCM push to Android `all_users` topic
  *                             (Firebase admin-token only, validated body)
@@ -40,7 +49,15 @@ import { readDocumentType, validateDocumentType } from './document-types.js';
  *    index and contributors are read only by `/api/contributors`.
  */
 
-import { getDocument, getAllDocuments } from './firestore.js';
+import {
+  getDocument,
+  getAllDocuments,
+  runQuery,
+  createDocument,
+  updateDocumentFields,
+  deleteDocument,
+  deleteFirebaseAuthUser,
+} from './firestore.js';
 import {
   KV_KEYS, getFromKV, setKV, getInvalidationTimestamp,
   invalidateAll,
@@ -58,6 +75,11 @@ import {
 import {
   sanitizeSearchQuery, parsePagination, validateSort,
   validateFilters, isValidDocId, parseJSONBody,
+  MAX_UPLOAD_FILE_SIZE_BYTES,
+  validateUploadFile, validateUploadMetadata,
+  validatePublicReportPayload,
+  sanitizePublicPyq, sanitizePublicContributor,
+  normalizeRewardEmail, rewardAccountKey,
 } from './validation.js';
 import {
   NOTIFICATION_TOPIC, validateNotificationPayload, sendTopicNotification,
@@ -68,8 +90,9 @@ import {
   sendSubmissionReceivedEmails,
   sendApprovedEmail,
   sendRejectedEmail,
+  sendGrievanceNotificationEmails,
 } from './email.js';
-import { handleOptions, withCors } from './cors.js';
+import { handleOptions, withCors, SECURITY_HEADERS } from './cors.js';
 import { isSafePyqSlug } from './slug.js';
 import {
   PUBLIC_SITE_ORIGIN,
@@ -133,7 +156,7 @@ const FIREBASE_JWKS = createRemoteJWKSet(
   )
 );
 
-async function verifyFirebaseAdminToken(request) {
+async function verifyFirebaseUserToken(request) {
   const authHeader = request.headers.get('Authorization');
 
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -157,19 +180,26 @@ async function verifyFirebaseAdminToken(request) {
       return null;
     }
 
-    // Only Firebase users with admin:true may invalidate cache.
-    if (payload.admin !== true) {
-      return null;
-    }
-
     return payload;
   } catch (error) {
     console.warn(
-      'Firebase admin token verification failed:',
+      'Firebase ID token verification failed:',
       error.message
     );
     return null;
   }
+}
+
+async function verifyFirebaseAdminToken(request) {
+  const payload = await verifyFirebaseUserToken(request);
+  if (!payload) return null;
+
+  // Only Firebase users with admin:true may execute admin actions.
+  if (payload.admin !== true) {
+    return null;
+  }
+
+  return payload;
 }
 
 // ─── Request Handler ─────────────────────────────────────────────
@@ -184,7 +214,7 @@ async function handleRequest(request, ctx) {
   }
 
   if (path === '/api/health' && method === 'GET') {
-    return jsonResponse({ status: 'ok', timestamp: new Date().toISOString() });
+    return withCors(request, jsonResponse({ status: 'ok', timestamp: new Date().toISOString() }));
   }
 
   // Netlify rewrites public /pyq/* and /sitemap.xml requests to this Worker.
@@ -210,20 +240,28 @@ async function handleRequest(request, ctx) {
     }
   }
 
-  // POST-only admin routes. Everything else on the API is GET.
-  // The three /api/email/* routes are the Resend notification triggers:
-  // submission-received is public (strictly validated + rate-limited, the
-  // same trust level as the public upload itself); approved/rejected require
-  // a verified Firebase admin token, like /api/invalidate and /api/notify.
-  const WRITABLE_ROUTES = new Set([
+  // Writable API routes: admin actions, email notifications, public upload &
+  // report/takedown routes (rate-limited + strictly validated), and
+  // authenticated DPDP Act user erasure (`POST` / `DELETE /api/user/delete`).
+  const POST_ROUTES = new Set([
     '/api/invalidate',
     '/api/notify',
     '/api/email/submission-received',
     '/api/email/approved',
     '/api/email/rejected',
+    '/api/upload',
+    '/api/report',
+    '/api/user/delete',
   ]);
-  if (method !== 'GET' && !WRITABLE_ROUTES.has(path)) {
-    return jsonResponse({ error: 'Method not allowed' }, 405);
+  const DELETE_ROUTES = new Set([
+    '/api/user/delete',
+  ]);
+  const methodAllowed =
+    method === 'GET'
+    || (method === 'POST' && POST_ROUTES.has(path))
+    || (method === 'DELETE' && DELETE_ROUTES.has(path));
+  if (!methodAllowed) {
+    return withCors(request, jsonResponse({ error: 'Method not allowed' }, 405));
   }
 
   // Tier-1 rate limiting (isolate-local, zero KV operations).
@@ -238,7 +276,7 @@ async function handleRequest(request, ctx) {
   const rateCheck = await checkRateLimit(ip, endpoint);
   if (!rateCheck.allowed) {
     console.log(`Rate limit exceeded for ${ip} on ${endpoint}`);
-    return rateLimitedResponse(rateCheck);
+    return withCors(request, rateLimitedResponse(rateCheck));
   }
 
 
@@ -260,6 +298,14 @@ async function handleRequest(request, ctx) {
       response = await handleHomepage(ctx);
     } else if (path === '/api/stats' && method === 'GET') {
       response = await handleStats(ctx);
+    } else if (path === '/api/user/export' && method === 'GET') {
+      response = await handleUserExport(request);
+    } else if (path === '/api/user/delete' && (method === 'POST' || method === 'DELETE')) {
+      response = await handleUserDelete(request);
+    } else if (path === '/api/upload' && method === 'POST') {
+      response = await handlePublicUpload(request);
+    } else if (path === '/api/report' && method === 'POST') {
+      response = await handlePublicReport(request);
     } else if (path === '/api/invalidate' && method === 'POST') {
       response = await handleInvalidate(request);
     } else if (path === '/api/notify' && method === 'POST') {
@@ -459,8 +505,9 @@ async function handlePyqsSingle(id) {
   // Never attach a crawlable canonical slug to an explicitly non-public
   // document, even if a stale compact index still has its old public state.
   const seoSlug = isPublicPyq(doc) ? await getCachedSeoSlugForId(id) : '';
-  // Additive field only; existing clients still receive the full document.
-  return jsonResponse({ ...doc, type: readDocumentType(doc.type), ...(seoSlug ? { seoSlug } : {}) }, 200);
+  const publicDoc = sanitizePublicPyq(doc);
+  // Additive field only; existing clients still receive the sanitized public document.
+  return jsonResponse({ ...publicDoc, type: readDocumentType(doc.type), ...(seoSlug ? { seoSlug } : {}) }, 200);
 }
 
 function stableStringCompare(a, b) {
@@ -543,7 +590,7 @@ async function handleSitemap(ctx) {
       // The sitemap is always generated from the index currently available to
       // this request; do not add a second response-cache layer around it.
       'Cache-Control': 'public, max-age=0, must-revalidate',
-      'X-Content-Type-Options': 'nosniff',
+      ...SECURITY_HEADERS,
     },
   });
 }
@@ -552,7 +599,8 @@ async function handleContributors() {
   const cached = await getFromKV(KV_KEYS.CONTRIBUTORS);
   if (cached && cached.items) {
     console.log(`KV cache HIT for contributors: ${cached.items.length} items`);
-    return jsonResponse(cached.items, 200);
+    // Sanitize even cached records so raw emails/phones are never exposed.
+    return jsonResponse(cached.items.map(sanitizePublicContributor).filter(Boolean), 200);
   }
 
   console.log('KV cache MISS for contributors — fetching from Firestore');
@@ -561,12 +609,7 @@ async function handleContributors() {
     pageSize: 300,
   });
 
-  const items = docs.map((d) => ({
-    id: d.id,
-    name: d.name || '',
-    avatar: d.avatar || '',
-    role: d.role || '',
-  }));
+  const items = docs.map(sanitizePublicContributor).filter(Boolean);
 
   await setKV(KV_KEYS.CONTRIBUTORS, { items, _cachedAt: Date.now() }, 3600);
 
@@ -852,6 +895,473 @@ async function handleReviewStatusEmail(request, kind) {
   return jsonResponse({ status: 'ok', sent: true }, 200);
 }
 
+// ─── DPDP Act Data Principal Rights: Export & Erasure ──────────────
+
+function stripInternalDocFields(doc) {
+  if (!doc || typeof doc !== 'object') return null;
+  const copy = { ...doc };
+  delete copy._firestoreName;
+  return copy;
+}
+
+async function safeEqualQuery(collectionId, field, value, limit = 200) {
+  if (!value) return [];
+  try {
+    const res = await runQuery(collectionId, {
+      where: [{ field, op: 'EQUAL', value }],
+      limit,
+      tiebreakerField: null,
+    });
+    return (res.documents || []).map(stripInternalDocFields).filter(Boolean);
+  } catch (err) {
+    console.warn(`Query ${collectionId} by ${field} skipped:`, err.message);
+    return [];
+  }
+}
+
+function dedupeById(items) {
+  const seen = new Map();
+  for (const item of items) {
+    if (item && item.id && !seen.has(item.id)) {
+      seen.set(item.id, item);
+    }
+  }
+  return Array.from(seen.values());
+}
+
+/**
+ * GET /api/user/export — DPDP Act Section 11 (Right to access information about
+ * personal data). Requires a verified Firebase ID token for the calling user.
+ * Never cached (`Cache-Control: no-store`).
+ */
+async function handleUserExport(request) {
+  const user = await verifyFirebaseUserToken(request);
+  if (!user) {
+    return jsonResponse({ error: 'Unauthorized. Sign in to export your data.' }, 401);
+  }
+
+  const limit = await enforceDistributedRateLimit(getClientIP(request), 'userexport');
+  if (!limit.allowed) {
+    return rateLimitedResponse(limit);
+  }
+
+  const uid = user.sub;
+  const normalizedEmail = normalizeRewardEmail(user.email || '');
+  const accountKey = rewardAccountKey(normalizedEmail);
+
+  const [
+    profileDoc,
+    rewardAccountDoc,
+    pointTransactions,
+    uploadsByEmail,
+    uploadsByUid,
+    feedbackByUid,
+    feedbackByEmail,
+    commentsByUid,
+  ] = await Promise.all([
+    getDocument('users', uid).then(stripInternalDocFields).catch(() => null),
+    accountKey ? getDocument('reward_accounts', accountKey).then(stripInternalDocFields).catch(() => null) : Promise.resolve(null),
+    normalizedEmail ? safeEqualQuery('point_transactions', 'email', normalizedEmail) : Promise.resolve([]),
+    normalizedEmail ? safeEqualQuery('pendingUploads', 'studentEmail', normalizedEmail) : Promise.resolve([]),
+    safeEqualQuery('pendingUploads', 'userId', uid),
+    safeEqualQuery('feedback', 'userId', uid),
+    normalizedEmail ? safeEqualQuery('feedback', 'email', normalizedEmail) : Promise.resolve([]),
+    safeEqualQuery('comments', 'userId', uid),
+  ]);
+
+  const payload = {
+    schemaVersion: '1.0',
+    exportedAt: new Date().toISOString(),
+    legalBasis: 'Digital Personal Data Protection Act, 2023 (Section 11 — Right to Access Personal Data)',
+    account: {
+      uid,
+      email: normalizedEmail || null,
+      emailVerified: Boolean(user.email_verified),
+    },
+    profile: profileDoc,
+    contributorRewards: {
+      account: rewardAccountDoc,
+      transactions: pointTransactions,
+    },
+    submissions: dedupeById([...uploadsByUid, ...uploadsByEmail]),
+    feedbackAndRequests: dedupeById([...feedbackByUid, ...feedbackByEmail]),
+    comments: commentsByUid,
+  };
+
+  return jsonResponse(payload, 200, {
+    'Cache-Control': 'no-store, private',
+    'Content-Disposition': 'attachment; filename="dsmnru-pyq-my-data.json"',
+  });
+}
+
+/**
+ * POST / DELETE /api/user/delete — DPDP Act Section 12 (Right to erasure of
+ * personal data). Requires a verified Firebase ID token for the calling user.
+ * Deletes user profile, reward account, ledger entries, and feedback records;
+ * anonymizes personal identifiers on historical submissions and deletes user
+ * comments; requests Firebase Authentication account deletion.
+ */
+async function handleUserDelete(request) {
+  const user = await verifyFirebaseUserToken(request);
+  if (!user) {
+    return jsonResponse({ error: 'Unauthorized. Sign in to delete your account.' }, 401);
+  }
+
+  const limit = await enforceDistributedRateLimit(getClientIP(request), 'userdelete');
+  if (!limit.allowed) {
+    return rateLimitedResponse(limit);
+  }
+
+  const uid = user.sub;
+  const normalizedEmail = normalizeRewardEmail(user.email || '');
+  const accountKey = rewardAccountKey(normalizedEmail);
+
+  const summary = {
+    profileDeleted: false,
+    rewardAccountDeleted: false,
+    pointTransactionsDeleted: 0,
+    submissionsAnonymized: 0,
+    feedbackDeleted: 0,
+    commentsDeleted: 0,
+    authAccountDeleted: false,
+  };
+
+  // 1. Delete user profile document
+  summary.profileDeleted = await deleteDocument('users', uid);
+
+  // 2. Delete reward account + point ledger tied to normalized email
+  if (accountKey) {
+    summary.rewardAccountDeleted = await deleteDocument('reward_accounts', accountKey);
+  }
+  if (normalizedEmail) {
+    const txs = await safeEqualQuery('point_transactions', 'email', normalizedEmail);
+    for (const tx of txs) {
+      if (await deleteDocument('point_transactions', tx.id)) {
+        summary.pointTransactionsDeleted += 1;
+      }
+    }
+  }
+
+  // 3. Anonymize PII on pendingUploads (keeps public archive audit trail without personal data)
+  const [uploadsByUid, uploadsByEmail] = await Promise.all([
+    safeEqualQuery('pendingUploads', 'userId', uid),
+    normalizedEmail ? safeEqualQuery('pendingUploads', 'studentEmail', normalizedEmail) : Promise.resolve([]),
+  ]);
+  for (const sub of dedupeById([...uploadsByUid, ...uploadsByEmail])) {
+    if (sub.status === 'pending') {
+      await deleteDocument('pendingUploads', sub.id);
+    } else {
+      await updateDocumentFields('pendingUploads', sub.id, {
+        studentName: 'Deleted User',
+        studentEmail: '',
+        email: '',
+        userId: '',
+        erasedAt: new Date().toISOString(),
+      });
+    }
+    summary.submissionsAnonymized += 1;
+  }
+
+  // 4. Delete feedback / requests tied to user
+  const [fbByUid, fbByEmail] = await Promise.all([
+    safeEqualQuery('feedback', 'userId', uid),
+    normalizedEmail ? safeEqualQuery('feedback', 'email', normalizedEmail) : Promise.resolve([]),
+  ]);
+  for (const fb of dedupeById([...fbByUid, ...fbByEmail])) {
+    if (await deleteDocument('feedback', fb.id)) {
+      summary.feedbackDeleted += 1;
+    }
+  }
+
+  // 5. Delete user comments
+  const comments = await safeEqualQuery('comments', 'userId', uid);
+  for (const c of comments) {
+    if (await deleteDocument('comments', c.id)) {
+      summary.commentsDeleted += 1;
+    }
+  }
+
+  // 6. Attempt Firebase Auth account deletion via Identity Toolkit Admin API
+  //    (client also calls `user.delete()` safely as a backup if needed).
+  try {
+    const authResult = await deleteFirebaseAuthUser(uid);
+    summary.authAccountDeleted = Boolean(authResult.deleted);
+  } catch (err) {
+    console.warn('Firebase Auth server-side delete fallback needed:', err.message);
+  }
+
+  return jsonResponse({
+    status: 'ok',
+    erasedAt: new Date().toISOString(),
+    message: 'Your personal data has been erased from the DSMNRU PYQ archive.',
+    deleted: summary,
+  }, 200, {
+    'Cache-Control': 'no-store, private',
+  });
+}
+
+// ─── Public Rate-Limited Upload Validation / Submission Route ──────
+
+/**
+ * POST /api/upload — Strictly rate-limited (10/min/IP) public upload endpoint.
+ * Enforces allowed MIME types (`application/pdf`, `image/jpeg`, `image/png`,
+ * `image/webp`), magic-byte content signature verification, `<= 10 MB` file
+ * size limit, and affirmative DPDP / IT Rules consent flags.
+ *
+ * Accepts:
+ *  - `multipart/form-data` containing `file` + metadata fields (`title`,
+ *    `studentName`, `studentEmail`, `course?`, `semester?`, `privacyConsent`,
+ *    `contentDeclaration`), OR
+ *  - `application/json` with `{ fileName, mimeType, fileSize, ...metadata }`
+ *    for pre-upload server verification / `pendingUploads` creation.
+ */
+async function handlePublicUpload(request) {
+  const contentType = (request.headers.get('Content-Type') || '').toLowerCase();
+
+  // Reject clearly oversized bodies early via Content-Length.
+  const declaredLength = parseInt(request.headers.get('Content-Length') || '0', 10);
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_UPLOAD_FILE_SIZE_BYTES + 256 * 1024) {
+    return jsonResponse({ error: 'File exceeds the maximum allowed size of 10 MB.' }, 413);
+  }
+
+  if (contentType.includes('multipart/form-data')) {
+    let formData;
+    try {
+      formData = await request.formData();
+    } catch {
+      return jsonResponse({ error: 'Invalid multipart form data.' }, 400);
+    }
+
+    const file = formData.get('file');
+    if (!file || typeof file !== 'object' || typeof file.arrayBuffer !== 'function') {
+      return jsonResponse({ error: 'A file field is required.' }, 400);
+    }
+
+    const headerBuffer = await file.slice(0, 16).arrayBuffer();
+    const fileCheck = validateUploadFile({
+      fileName: file.name || '',
+      mimeType: file.type || '',
+      size: file.size || 0,
+      headerBytes: new Uint8Array(headerBuffer),
+    });
+    if (!fileCheck.ok) {
+      return jsonResponse({ error: fileCheck.error }, fileCheck.status);
+    }
+
+    const metaCheck = validateUploadMetadata({
+      title: formData.get('title'),
+      studentName: formData.get('studentName') || formData.get('name'),
+      studentEmail: formData.get('studentEmail') || formData.get('email'),
+      course: formData.get('course'),
+      semester: formData.get('semester'),
+      privacyConsent: String(formData.get('privacyConsent')) === 'true',
+      contentDeclaration: String(formData.get('contentDeclaration')) === 'true',
+      consentVersion: formData.get('consentVersion') || '1.0',
+    });
+    if (!metaCheck.ok) {
+      return jsonResponse({ error: metaCheck.error }, metaCheck.status);
+    }
+
+    // Forward verified file to gofile.io
+    const serverRes = await fetch('https://api.gofile.io/servers');
+    if (!serverRes.ok) {
+      return jsonResponse({ error: 'Upstream file storage temporarily unavailable.' }, 502);
+    }
+    const serverData = await serverRes.json().catch(() => null);
+    const server = serverData && serverData.status === 'ok' && serverData.data && Array.isArray(serverData.data.servers)
+      ? serverData.data.servers[0]
+      : null;
+    if (!server || !server.name || !/^[a-z0-9-]+$/i.test(server.name)) {
+      return jsonResponse({ error: 'No upload storage server available.' }, 502);
+    }
+
+    const upstreamForm = new FormData();
+    upstreamForm.append('file', file, fileCheck.value.fileName);
+    const uploadRes = await fetch(`https://${server.name}.gofile.io/uploadFile`, {
+      method: 'POST',
+      body: upstreamForm,
+    });
+    if (!uploadRes.ok) {
+      return jsonResponse({ error: 'File upload failed upstream.' }, 502);
+    }
+    const uploadJson = await uploadRes.json().catch(() => null);
+    const downloadUrl = uploadJson && uploadJson.status === 'ok' && uploadJson.data && uploadJson.data.downloadPage;
+    if (!downloadUrl || !/^https:\/\/(?:[a-z0-9-]+\.)*gofile\.io\/.+$/i.test(downloadUrl)) {
+      return jsonResponse({ error: 'Invalid response from file storage host.' }, 502);
+    }
+
+    const nowIso = new Date().toISOString();
+    const created = await createDocument('pendingUploads', {
+      title: metaCheck.value.title,
+      course: metaCheck.value.course,
+      semester: metaCheck.value.semester,
+      studentName: metaCheck.value.studentName,
+      studentCourse: metaCheck.value.course || 'General',
+      studentEmail: metaCheck.value.studentEmail,
+      email: metaCheck.value.studentEmail,
+      userId: '',
+      fileName: fileCheck.value.fileName,
+      mimeType: fileCheck.value.mimeType,
+      fileSize: fileCheck.value.size,
+      downloadUrl,
+      uploadedAt: nowIso,
+      status: 'pending',
+      privacyConsent: true,
+      contentDeclaration: true,
+      consentVersion: metaCheck.value.consentVersion,
+      consentTimestamp: nowIso,
+    });
+
+    return jsonResponse({
+      status: 'ok',
+      submissionId: created ? created.id : '',
+      fileName: fileCheck.value.fileName,
+      mimeType: fileCheck.value.mimeType,
+      fileSize: fileCheck.value.size,
+    }, 201, { 'Cache-Control': 'no-store' });
+  }
+
+  // JSON upload metadata validation / submission
+  const body = await parseJSONBody(request);
+  if (!body || typeof body !== 'object') {
+    return jsonResponse({ error: 'Expected multipart/form-data or application/json payload.' }, 400);
+  }
+
+  const fileCheck = validateUploadFile({
+    fileName: body.fileName || '',
+    mimeType: body.mimeType || body.fileType || '',
+    size: body.fileSize !== undefined ? body.fileSize : body.size,
+  });
+  if (!fileCheck.ok) {
+    return jsonResponse({ error: fileCheck.error }, fileCheck.status);
+  }
+
+  const metaCheck = validateUploadMetadata(body);
+  if (!metaCheck.ok) {
+    return jsonResponse({ error: metaCheck.error }, metaCheck.status);
+  }
+
+  if (!metaCheck.value.downloadUrl) {
+    return jsonResponse({
+      status: 'valid',
+      file: fileCheck.value,
+    }, 200, { 'Cache-Control': 'no-store' });
+  }
+
+  const nowIso = new Date().toISOString();
+  const created = await createDocument('pendingUploads', {
+    title: metaCheck.value.title,
+    course: metaCheck.value.course,
+    semester: metaCheck.value.semester,
+    studentName: metaCheck.value.studentName,
+    studentCourse: metaCheck.value.course || 'General',
+    studentEmail: metaCheck.value.studentEmail,
+    email: metaCheck.value.studentEmail,
+    userId: '',
+    fileName: fileCheck.value.fileName,
+    mimeType: fileCheck.value.mimeType,
+    fileSize: fileCheck.value.size,
+    downloadUrl: metaCheck.value.downloadUrl,
+    uploadedAt: nowIso,
+    status: 'pending',
+    privacyConsent: true,
+    contentDeclaration: true,
+    consentVersion: metaCheck.value.consentVersion,
+    consentTimestamp: nowIso,
+  });
+
+  return jsonResponse({
+    status: 'ok',
+    submissionId: created ? created.id : '',
+    file: fileCheck.value,
+  }, 201, { 'Cache-Control': 'no-store' });
+}
+
+// ─── Public Rate-Limited Report / PYQ Request / Takedown Route ─────
+
+const REPORT_TYPE_LABELS = {
+  broken_link: 'Broken Link Report',
+  pyq_request: 'PYQ Request',
+  copyright_takedown: 'Copyright Takedown Request',
+  privacy_takedown: 'Privacy / Personal Data Takedown',
+  prohibited_content: 'Prohibited Content / Leaked Exam Report',
+  grievance: 'Grievance Redressal Request',
+};
+
+/**
+ * POST /api/report — Strictly rate-limited (10/min/IP) public endpoint for
+ * broken-link reports, PYQ requests, and IT Rules 2021 Copyright/Privacy
+ * Takedown & Grievance submissions. Does NOT force login so rights holders
+ * and affected individuals can submit takedown notices without friction.
+ */
+async function handlePublicReport(request) {
+  const body = await parseJSONBody(request);
+  const validated = validatePublicReportPayload(body);
+  if (!validated.ok) {
+    return jsonResponse({ error: validated.error }, 400);
+  }
+
+  const optionalUser = await verifyFirebaseUserToken(request);
+  const nowIso = new Date().toISOString();
+  const v = validated.value;
+
+  const docData = {
+    type: v.type,
+    status: 'new',
+    createdAt: nowIso,
+    email: v.email || (optionalUser && optionalUser.email ? normalizeRewardEmail(optionalUser.email) : null),
+    userId: optionalUser ? optionalUser.sub : null,
+    userEmail: optionalUser && optionalUser.email ? normalizeRewardEmail(optionalUser.email) : null,
+    privacyConsent: true,
+    consentVersion: v.consentVersion,
+    consentTimestamp: nowIso,
+  };
+
+  if (v.type === 'pyq_request') {
+    docData.course = v.course;
+    docData.subject = v.subject;
+    docData.semester = v.semester;
+    docData.session = v.session;
+  } else {
+    docData.title = v.title;
+    docData.course = v.course;
+    docData.details = v.details;
+    docData.complainantName = v.complainantName;
+    docData.paperUrl = v.paperUrl;
+    docData.priority = v.isTakedown ? 'high' : 'normal';
+  }
+
+  const created = await createDocument('feedback', docData);
+  const referenceId = created && created.id ? `GRV-${created.id.slice(0, 8).toUpperCase()}` : `GRV-${Date.now().toString(36).toUpperCase()}`;
+
+  let emailSent = false;
+  if (v.isTakedown) {
+    const emailOutcome = await sendGrievanceNotificationEmails({
+      referenceId,
+      type: v.type,
+      typeLabel: REPORT_TYPE_LABELS[v.type] || 'Grievance / Takedown Request',
+      title: v.title,
+      course: v.course,
+      details: v.details,
+      complainantName: v.complainantName,
+      paperUrl: v.paperUrl,
+      email: docData.email,
+    });
+    emailSent = Boolean(emailOutcome.complainant && emailOutcome.complainant.ok);
+  }
+
+  return jsonResponse({
+    status: 'ok',
+    id: created ? created.id : '',
+    referenceId,
+    type: v.type,
+    acknowledgementEmailSent: emailSent,
+    sla: v.isTakedown
+      ? 'Acknowledged within 24 hours; urgent privacy/copyright takedowns reviewed within 24–72 hours; resolved within 15 days.'
+      : 'Thank you. Our team reviews reports and requests promptly.',
+  }, 201, { 'Cache-Control': 'no-store' });
+}
+
 // ─── Helpers ─────────────────────────────────────────────────────
 
 function mapIndexItems(items) {
@@ -905,8 +1415,8 @@ function sitemapUnavailableResponse() {
       headers: {
         'Content-Type': 'application/xml; charset=UTF-8',
         'Cache-Control': 'no-store',
-        'X-Content-Type-Options': 'nosniff',
         'X-Robots-Tag': 'noindex, follow',
+        ...SECURITY_HEADERS,
       },
     }
   );
@@ -921,8 +1431,8 @@ function htmlResponse(html, status = 200) {
       // separate response-edge cache so admin invalidations take effect as
       // soon as the index rebuild completes.
       'Cache-Control': 'public, max-age=0, must-revalidate',
-      'X-Content-Type-Options': 'nosniff',
       'X-Robots-Tag': 'index, follow',
+      ...SECURITY_HEADERS,
     },
   });
 }
@@ -931,11 +1441,10 @@ function jsonResponse(data, status = 200, extraHeaders = {}) {
   const body = JSON.stringify(data);
   const headers = {
     'Content-Type': 'application/json',
-    'X-Content-Type-Options': 'nosniff',
+    ...SECURITY_HEADERS,
+    'Cache-Control': status >= 400 ? 'no-store' : 'public, s-maxage=60, max-age=60',
     ...extraHeaders,
   };
-
-  headers['Cache-Control'] = status >= 400 ? 'no-store' : 'public, s-maxage=60, max-age=60';
 
   return new Response(body, { status, headers });
 }

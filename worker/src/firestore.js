@@ -432,3 +432,132 @@ export async function setDocument(collectionId, docId, data) {
   const doc = await response.json();
   return documentToObject(doc);
 }
+
+/**
+ * Create a new document in a Firestore collection with an auto-generated ID.
+ */
+export async function createDocument(collectionId, data) {
+  const token = await getAccessToken();
+  const projectId = getProjectId();
+
+  const fields = {};
+  for (const [key, value] of Object.entries(data)) {
+    if (key === 'id' || value === undefined) continue;
+    fields[key] = toFieldValue(value);
+  }
+
+  const url = `${FIRESTORE_BASE}/projects/${projectId}/databases/(default)/documents/${collectionId}`;
+
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ fields }),
+  });
+
+  if (!response.ok) {
+    if (response.status === 401) clearTokenCache();
+    const errText = await response.text();
+    throw new Error(`Firestore create failed: ${response.status} ${errText}`);
+  }
+
+  const doc = await response.json();
+  return documentToObject(doc);
+}
+
+/**
+ * Patch only the listed keys on an existing Firestore document.
+ */
+export async function updateDocumentFields(collectionId, docId, data) {
+  const token = await getAccessToken();
+  const projectId = getProjectId();
+
+  const fields = {};
+  const maskParams = new URLSearchParams();
+  for (const [key, value] of Object.entries(data)) {
+    if (key === 'id' || value === undefined) continue;
+    fields[key] = toFieldValue(value);
+    maskParams.append('updateMask.fieldPaths', key);
+  }
+
+  const url = `${FIRESTORE_BASE}/projects/${projectId}/databases/(default)/documents/${collectionId}/${encodeURIComponent(docId)}?${maskParams.toString()}`;
+
+  const response = await fetch(url, {
+    method: 'PATCH',
+    headers: {
+      'Authorization': `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ fields }),
+  });
+
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    if (response.status === 401) clearTokenCache();
+    const errText = await response.text();
+    throw new Error(`Firestore patch failed: ${response.status} ${errText}`);
+  }
+
+  const doc = await response.json();
+  return documentToObject(doc);
+}
+
+/**
+ * Delete a Firestore document by collection and ID. Returns true if deleted,
+ * false if the document did not exist.
+ */
+export async function deleteDocument(collectionId, docId) {
+  const token = await getAccessToken();
+  const projectId = getProjectId();
+
+  const url = `${FIRESTORE_BASE}/projects/${projectId}/databases/(default)/documents/${collectionId}/${encodeURIComponent(docId)}`;
+
+  const response = await fetch(url, {
+    method: 'DELETE',
+    headers: { 'Authorization': `Bearer ${token}` },
+  });
+
+  if (response.status === 404) return false;
+  if (!response.ok) {
+    if (response.status === 401) clearTokenCache();
+    const errText = await response.text();
+    throw new Error(`Firestore delete failed: ${response.status} ${errText}`);
+  }
+
+  return true;
+}
+
+/**
+ * Delete a Firebase Authentication user account via the Identity Toolkit Admin
+ * REST API using the service account token. Returns `{ deleted, reason? }`.
+ */
+export async function deleteFirebaseAuthUser(uid) {
+  if (!uid || typeof uid !== 'string') {
+    return { deleted: false, reason: 'invalid_uid' };
+  }
+  const token = await getAccessToken();
+  const projectId = getProjectId();
+  const url = `https://identitytoolkit.googleapis.com/v1/projects/${projectId}/accounts:delete`;
+
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ localId: uid }),
+  });
+
+  if (response.ok) {
+    return { deleted: true };
+  }
+
+  const errText = await response.text().catch(() => '');
+  if (/USER_NOT_FOUND/i.test(errText) || response.status === 404) {
+    return { deleted: true, reason: 'already_deleted' };
+  }
+
+  return { deleted: false, status: response.status, reason: 'auth_delete_failed' };
+}

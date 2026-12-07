@@ -49,6 +49,15 @@ const WINDOW_MS = 60 * 1000;
 export const PUBLIC_LIMIT = 60;
 
 /**
+ * Stricter Tier-1 ceilings for public write/submission routes (isolate-local,
+ * zero KV writes so unauthenticated traffic cannot exhaust the KV PUT quota).
+ */
+export const PUBLIC_WRITE_LIMITS = {
+  upload: 10,
+  report: 10,
+};
+
+/**
  * Requests from one IP to a sensitive endpoint are also capped *before* auth
  * with the isolate-local counter (zero KV ops), so an unauthenticated flood
  * cannot cause a single KV write.
@@ -61,17 +70,19 @@ export const SENSITIVE_LOCAL_LIMIT = 30;
  * triggers a full search-index rebuild, so it keeps a small ceiling too).
  * The two email review endpoints are admin-only (verified token) and each
  * call triggers real Resend sends, so they get a generous-but-bounded
- * ceiling that still allows bulk reviews. The PUBLIC email endpoint
- * (`/api/email/submission-received`) deliberately stays OUT of this map:
- * like public reads it is guarded only by the isolate-local Tier-1 counter,
- * because a KV write per unauthenticated request would hand floods the very
- * PUT-quota exhaustion this design removed.
+ * ceiling that still allows bulk reviews. User data export/deletion routes
+ * are also post-auth (verified Firebase user ID token). The PUBLIC write
+ * endpoints (`/api/upload`, `/api/report`, `/api/email/submission-received`)
+ * deliberately stay OUT of this map and use `PUBLIC_WRITE_LIMITS` above so an
+ * unauthenticated flood cannot exhaust the KV PUT quota.
  */
 export const SENSITIVE_LIMITS = {
   notify: 6,
   invalidate: 10,
   emailapproved: 30,
   emailrejected: 30,
+  userexport: 10,
+  userdelete: 5,
 };
 
 const KV_KEY_PREFIX = 'ratelimit:';
@@ -125,7 +136,12 @@ function verdict(bucket, max, windowKey, tier, degraded = false) {
  * NEVER performs a KV operation.
  */
 export async function checkRateLimit(ip, endpoint) {
-  const max = distributedLimitForEndpoint(endpoint) ? SENSITIVE_LOCAL_LIMIT : PUBLIC_LIMIT;
+  let max = PUBLIC_LIMIT;
+  if (Object.prototype.hasOwnProperty.call(PUBLIC_WRITE_LIMITS, endpoint)) {
+    max = PUBLIC_WRITE_LIMITS[endpoint];
+  } else if (distributedLimitForEndpoint(endpoint)) {
+    max = SENSITIVE_LOCAL_LIMIT;
+  }
   const { bucket, windowKey } = bumpLocal(ip, endpoint);
   return verdict(bucket, max, windowKey, 'isolate');
 }
@@ -224,5 +240,9 @@ export function normalizeEndpoint(url) {
   if (path.startsWith('/api/email/submission-received')) return 'emailsubmission';
   if (path.startsWith('/api/email/approved')) return 'emailapproved';
   if (path.startsWith('/api/email/rejected')) return 'emailrejected';
+  if (path.startsWith('/api/upload')) return 'upload';
+  if (path.startsWith('/api/report')) return 'report';
+  if (path.startsWith('/api/user/export')) return 'userexport';
+  if (path.startsWith('/api/user/delete')) return 'userdelete';
   return 'other';
 }

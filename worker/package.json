@@ -15,7 +15,8 @@
     "test:duplicates": "node test/duplicate-detection-test.cjs",
     "test:admin-ia": "node test/admin-ia-test.cjs",
     "test:static-pages": "node test/static-pages-test.cjs",
-    "test:duplicate-freshness": "node test/duplicate-index-freshness-test.cjs"
+    "test:duplicate-freshness": "node test/duplicate-index-freshness-test.cjs",
+    "test:compliance": "node test/compliance-test.mjs"
   },
   "devDependencies": {
     "jsdom": "^24.0.0",

@@ -81,14 +81,54 @@
         return normalizeRewardEmail(submission.studentEmail || submission.email);
     }
 
+    // Plain-language DPDP Act purpose disclosure for reward identity collection.
+    const REWARD_CONSENT_PURPOSE =
+        'Your name and email are collected solely to moderate your submission, send approval/rejection status updates, and credit +10 contributor points upon approval.';
+
+    /**
+     * Mask a reward email for safe display/logging so raw personal emails are
+     * never inadvertently rendered on public surfaces.
+     * "rahul@gmail.com" → "r***@gmail.com"
+     */
+    function maskRewardEmail(raw) {
+        const email = normalizeRewardEmail(raw);
+        const at = email.indexOf('@');
+        if (at <= 0) return '';
+        return email.slice(0, 1) + '***' + email.slice(at);
+    }
+
+    /**
+     * Produce a strictly public contributor view (display name + points only).
+     * Never returns raw email addresses, phone numbers, or account UIDs.
+     */
+    function toPublicContributor(record) {
+        if (!record || typeof record !== 'object') return null;
+        let displayName = String(record.name || record.displayName || '').trim();
+        if (displayName && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(displayName)) {
+            displayName = displayName.split('@')[0] || 'Student Contributor';
+        }
+        const pts = Number(record.points);
+        const safePoints = Number.isFinite(pts) && pts >= 0 ? Math.floor(pts) : 0;
+        return {
+            id: record.id ? String(record.id) : '',
+            name: displayName || 'Student Contributor',
+            avatar: typeof record.avatar === 'string' ? record.avatar : '',
+            role: typeof record.role === 'string' ? record.role : '',
+            points: safePoints
+        };
+    }
+
     global.DSMNRUPoints = {
         PYQ_UPLOAD_REWARD_POINTS: PYQ_UPLOAD_REWARD_POINTS,
         PYQ_UPLOAD_REWARD_TYPE: PYQ_UPLOAD_REWARD_TYPE,
+        REWARD_CONSENT_PURPOSE: REWARD_CONSENT_PURPOSE,
         SUBMISSION_STATUS: SUBMISSION_STATUS,
         normalizeRewardEmail: normalizeRewardEmail,
         isValidRewardEmail: isValidRewardEmail,
         rewardAccountKey: rewardAccountKey,
         submissionStatus: submissionStatus,
-        submissionEmail: submissionEmail
+        submissionEmail: submissionEmail,
+        maskRewardEmail: maskRewardEmail,
+        toPublicContributor: toPublicContributor
     };
 })(typeof window !== 'undefined' ? window : globalThis);
