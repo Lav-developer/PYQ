@@ -286,12 +286,17 @@
 <body>
     <a href="#main-content" class="skip-to-content">Skip to main content</a>
     <!-- Header -->
-    <header class="header-container">
+    <header class="header-container site-sticky-header paper-compact-header">
         <div class="container">
             <div class="header-content">
                 <div class="header-top">
-                    <h1><i class="fas fa-graduation-cap" aria-hidden="true"></i> DSMNRU Archive</h1>
-                    <div class="user-profile-section">
+                    <h1><a href="/" class="header-brand-link" style="color:inherit;text-decoration:none;"><i class="fas fa-graduation-cap" aria-hidden="true"></i> DSMNRU Archive</a></h1>
+                    <div class="header-controls">
+                        <button type="button" id="themeToggleBtn" class="btn-theme-toggle" data-theme-toggle aria-pressed="false" aria-label="Switch to light theme">
+                            <i class="fas fa-sun" aria-hidden="true"></i>
+                            <span class="theme-toggle-label">Light</span>
+                        </button>
+                        <div class="user-profile-section">
                         <button id="profileBtn" type="button" class="btn-user-profile" aria-label="Open profile menu" aria-haspopup="menu" aria-expanded="false" aria-controls="profileDropdown" onclick="toggleProfileDropdown()">
                             <i class="fas fa-user-circle" aria-hidden="true"></i>
                             <span id="userDisplayName">Login</span>
@@ -319,17 +324,21 @@
                                 <button type="button" role="menuitem" class="dropdown-item text-danger" onclick="logout()"><i class="fas fa-sign-out-alt" aria-hidden="true"></i> Logout</button>
                             </div>
                         </div>
+                        </div>
                     </div>
                 </div>
                 <p class="subtitle">Single Paper View — Free Preview, Download &amp; Discussion</p>
-                <nav class="page-nav" aria-label="Site sections">
-                    <a class="page-nav-link" href="/"><i class="fas fa-file-alt" aria-hidden="true"></i> All PYQs</a>
-                    <a class="page-nav-link" href="/contributors.html"><i class="fas fa-users" aria-hidden="true"></i> Contributors</a>
-                    <a class="page-nav-link" href="/tools.html"><i class="fas fa-tools" aria-hidden="true"></i> Tools</a>
-                    <a class="page-nav-link" href="/links.html"><i class="fas fa-link" aria-hidden="true"></i> Links</a>
-                    <a class="page-nav-link" href="download.html"><i class="fas fa-download" aria-hidden="true"></i> Download App</a>
-                    <a class="page-nav-link page-nav-support" href="https://www.sygil.app/dsmnrupyq/support" target="_blank" rel="noopener noreferrer" aria-label="Support or donate voluntarily via Sygil (opens in a new tab)"><i class="fas fa-mug-hot" aria-hidden="true"></i> Support / Donate (Voluntary)</a>
-                </nav>
+                <div class="page-nav-sticky-wrap">
+                    <nav class="page-nav" aria-label="Site sections">
+                        <a class="page-nav-link" href="/"><i class="fas fa-file-alt" aria-hidden="true"></i> PYQs</a>
+                        <a class="page-nav-link" href="/#upload-section"><i class="fas fa-cloud-upload-alt" aria-hidden="true"></i> Upload</a>
+                        <a class="page-nav-link" href="/contributors.html"><i class="fas fa-users" aria-hidden="true"></i> Contributors</a>
+                        <a class="page-nav-link" href="/tools.html"><i class="fas fa-tools" aria-hidden="true"></i> Tools</a>
+                        <a class="page-nav-link" href="/links.html"><i class="fas fa-link" aria-hidden="true"></i> Links</a>
+                        <a class="page-nav-link" href="download.html"><i class="fas fa-download" aria-hidden="true"></i> Download App</a>
+                        <a class="page-nav-link page-nav-support" href="https://www.sygil.app/dsmnrupyq/support" target="_blank" rel="noopener noreferrer" aria-label="Support or donate voluntarily via Sygil (opens in a new tab)"><i class="fas fa-mug-hot" aria-hidden="true"></i> Support (Voluntary)</a>
+                    </nav>
+                </div>
             </div>
         </div>
     </header>
@@ -366,21 +375,9 @@
             </div>
         </div>
 
-        <!-- Paper Content -->
+        <!-- Paper Content (100% free & public — zero login/verification walls) -->
         <article id="paperContent" class="paper-detail-card" style="display:none;">
-            <!-- 🔒 Lock overlay — shown when not logged in (forces signup + saves reads) -->
-            <div id="paperLockOverlay" class="paper-lock-overlay" style="display:none;">
-                <div class="paper-lock-card">
-                    <div class="paper-lock-icon"><i class="fas fa-lock"></i></div>
-                    <h3>Sign up to view this paper</h3>
-                    <p>Members get instant preview, download & discussion. Create a free account in 10 seconds — unlocks search, filters, Load More and all papers.</p>
-                    <div class="d-flex gap-2 justify-content-center flex-wrap">
-                        <button class="btn-paper btn-paper-primary" onclick="openSignupModal()"><i class="fas fa-user-plus"></i> Sign Up Free</button>
-                        <button class="btn-paper btn-paper-secondary" onclick="openLoginModal()"><i class="fas fa-sign-in-alt"></i> Login</button>
-                    </div>
-                    <small style="color: rgba(203,213,225,0.8); display:block; margin-top:10px;">🔒 Preview & download are for members only</small>
-                </div>
-            </div>
+            <div id="paperLockOverlay" style="display:none;" hidden aria-hidden="true"></div>
             <div class="paper-detail-head">
                 <div class="paper-kicker" id="paperKicker"><i class="fas fa-file-pdf"></i> <span>PYQ</span></div>
                 <h1 class="paper-title" id="paperTitle">Loading title...</h1>
@@ -587,7 +584,7 @@
     <!-- Settings & Others -->
     <div class="modal fade" id="settingsModal" tabindex="-1" aria-labelledby="settingsModalLabel" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="settingsModalLabel"><i class="fas fa-cog" aria-hidden="true"></i> Settings</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><div class="d-grid gap-2"><button type="button" class="btn-paper btn-paper-secondary w-100" style="justify-content:center;" onclick="openChangePasswordModal()">Change Password</button></div><div class="data-rights-panel" role="region" aria-label="Privacy and data rights"><h6><i class="fas fa-user-shield me-1" aria-hidden="true"></i> Privacy &amp; Data Rights (DPDP Act)</h6><div class="data-rights-actions"><button type="button" class="btn btn-outline-light btn-sm" data-open-consent>Privacy &amp; Cookie Settings</button><button type="button" class="btn btn-outline-info btn-sm" onclick="exportMyUserData()">Export My Data (JSON)</button><button type="button" class="btn btn-outline-danger btn-sm" onclick="deleteAccountConfirm()">Delete Account &amp; Erase My Data</button></div></div></div></div></div></div>
     <div class="modal fade" id="changePasswordModal" tabindex="-1" aria-labelledby="changePasswordModalLabel" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="changePasswordModalLabel">Change Password</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><form id="changePasswordForm"><div class="mb-3"><label class="form-label" for="currentPassword">Current Password</label><input id="currentPassword" class="form-control" type="password" required></div><div class="mb-3"><label class="form-label" for="newPassword">New Password</label><input id="newPassword" class="form-control" type="password" required></div><div class="mb-3"><label class="form-label" for="confirmNewPassword">Confirm New Password</label><input id="confirmNewPassword" class="form-control" type="password" required></div><div id="passwordError" class="alert alert-danger" role="alert" aria-live="assertive" style="display:none;"></div><div id="passwordSuccess" class="alert alert-success" role="status" aria-live="polite" style="display:none;"></div><button type="submit" class="btn-paper btn-paper-primary w-100" style="justify-content:center;">Update Password</button></form></div></div></div></div>
-    <div class="modal fade" id="emailVerificationModal" tabindex="-1" aria-labelledby="emailVerificationModalLabel" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header" style="background:#f59e0b;color:#0f172a;"><h5 class="modal-title" id="emailVerificationModalLabel"><i class="fas fa-envelope me-2" aria-hidden="true"></i> Verify Your Email</h5></div><div class="modal-body"><p>We sent a verification link to <strong id="verificationEmail"></strong>.</p><div class="d-grid gap-2"><button type="button" class="btn-paper btn-paper-primary w-100" id="resendVerificationBtn" onclick="resendVerificationEmail()" style="justify-content:center;">Resend verification email</button><button type="button" class="btn-paper btn-paper-secondary w-100" onclick="logoutAndChangeEmail()" style="justify-content:center;">Use a different email</button></div></div></div></div></div>
+    <div class="modal fade" id="emailVerificationModal" tabindex="-1" aria-labelledby="emailVerificationModalLabel" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header" style="background:#f59e0b;color:#0f172a;"><h5 class="modal-title" id="emailVerificationModalLabel"><i class="fas fa-envelope me-2" aria-hidden="true"></i> Verify Your Email</h5><button type="button" class="btn-close" data-bs-dismiss="modal" data-action="dismiss-verification" onclick="dismissEmailVerificationPrompt(event)" aria-label="Close and continue viewing paper"></button></div><div class="modal-body"><p>We sent a verification link to <strong id="verificationEmail"></strong>. Verify to post comments or update account details; viewing and downloading papers is always free.</p><div class="d-grid gap-2"><button type="button" class="btn-paper btn-paper-primary w-100" id="resendVerificationBtn" data-action="resend-verification" onclick="resendVerificationEmail(event)" style="justify-content:center;">Resend verification email</button><button type="button" class="btn-paper btn-paper-secondary w-100" data-action="check-verification" onclick="checkEmailVerification(event)" style="justify-content:center;">I verified — Check status</button><button type="button" class="btn btn-outline-danger w-100" id="useDifferentEmailBtn" data-action="use-different-email" onclick="logoutAndChangeEmail(event)">Use different email</button><button type="button" class="btn btn-link btn-sm" data-bs-dismiss="modal" data-action="dismiss-verification" onclick="dismissEmailVerificationPrompt(event)">Continue viewing paper free</button></div></div></div></div></div>
     <div class="modal fade" id="profileCompletionModal" tabindex="-1" aria-labelledby="profileCompletionModalLabel" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="profileCompletionModalLabel"><i class="fas fa-user-check" aria-hidden="true"></i> Complete Your Profile</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><p>Your profile is incomplete. Completing it helps keep your account organized.</p><div class="d-flex gap-2 justify-content-end"><button type="button" class="btn btn-outline-secondary" onclick="dismissProfileCompletionReminder()">Later</button><button type="button" class="btn btn-primary" onclick="openProfileModalFromReminder()">Complete profile</button></div></div></div></div></div>
 
     <script defer src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
@@ -595,8 +592,10 @@
         window.DSMNRU_API_URL = "https://dsmnru-pyq-api.kush210431-cloudflare.workers.dev";
     </script>
     <script defer src="/consent.js"></script>
+    <script defer src="/points.js"></script>
     <script defer src="/document-types.js"></script>
     <script defer src="/script.js?v=documents-1"></script>
     <script defer src="/paper.js?v=documents-1"></script>
+    <script defer src="/support-popup.js"></script>
 </body>
 </html>

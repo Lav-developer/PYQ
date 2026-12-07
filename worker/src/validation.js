@@ -512,21 +512,155 @@ export function sanitizePublicPyq(doc) {
   return clean;
 }
 
+export const ALLOWED_CONTRIBUTOR_ROLES = [
+  'PYQs Provider',
+  'Syllabus Provider',
+  'PYQs + Syllabus Provider',
+];
+
 /**
- * Return ONLY public contributor display fields (id, name, avatar, role, points).
+ * Sanitize a contributor course label (e.g. "B.Tech", "B.A.").
+ * Strips stray braces, rejects inline emails, returns '' when empty.
+ */
+export function sanitizeContributorCourse(raw) {
+  if (raw === null || raw === undefined) return '';
+  const cleaned = normalizePlainText(String(raw).replace(/[{}]/g, ' ')).trim();
+  if (!cleaned) return '';
+  if (INLINE_EMAIL_PATTERN.test(cleaned)) return '';
+  return cleaned.slice(0, 60);
+}
+
+/**
+ * Parse a contributor's base name and optional course, avoiding double-bracing
+ * legacy entries already saved as "Name {Course}".
+ * Returns `{ name, course, formattedName }`.
+ */
+export function parseContributorIdentity(rawName, rawCourse) {
+  let baseRaw = normalizePlainText(rawName == null ? '' : String(rawName));
+  let embeddedCourse = '';
+
+  const braceMatch = baseRaw.match(/^(.*?)\s*\{([^}]*)\}\s*$/);
+  if (braceMatch) {
+    const candidateName = braceMatch[1].trim();
+    const candidateCourse = braceMatch[2].trim();
+    if (candidateName) {
+      baseRaw = candidateName;
+      embeddedCourse = candidateCourse;
+    }
+  }
+
+  const safeName = sanitizeDisplayName(baseRaw) || '';
+  const safeCourse = sanitizeContributorCourse(rawCourse) || sanitizeContributorCourse(embeddedCourse);
+  const formattedName = safeName
+    ? (safeCourse ? `${safeName} {${safeCourse}}` : safeName)
+    : '';
+
+  return {
+    name: safeName,
+    course: safeCourse,
+    formattedName,
+  };
+}
+
+/**
+ * Format a contributor display string as `Name {Course}`, or cleanly as `Name`
+ * when no course is present (never empty `{}` braces).
+ */
+export function formatContributorDisplayName(rawName, rawCourse) {
+  return parseContributorIdentity(rawName, rawCourse).formattedName;
+}
+
+/**
+ * Derive up to 4 uppercase initials from a contributor's base name.
+ */
+export function contributorInitials(rawName) {
+  const { name } = parseContributorIdentity(rawName, '');
+  const initials = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((part) => part.replace(/[^a-zA-Z0-9]/g, '')[0] || '')
+    .filter(Boolean)
+    .join('')
+    .toUpperCase()
+    .slice(0, 4);
+  return initials || 'SC';
+}
+
+/**
+ * Validate admin payload for POST /api/contributors/auto-register.
+ */
+export function validateAutoRegisterContributorPayload(body) {
+  if (!body || typeof body !== 'object') {
+    return { ok: false, status: 400, error: 'Request body must be a JSON object.' };
+  }
+
+  const email = normalizeRewardEmail(body.email || body.studentEmail);
+  if (!email || email.length > 160 || !EMAIL_PATTERN.test(email)) {
+    return { ok: false, status: 400, error: 'A valid contributor email address is required.' };
+  }
+
+  const rawCoursePrimary = sanitizeContributorCourse(body.course);
+  const rawCourseFallback = sanitizeContributorCourse(body.studentCourse);
+  const effectiveCourse = rawCoursePrimary
+    || (rawCourseFallback && rawCourseFallback.toLowerCase() !== 'general' ? rawCourseFallback : '');
+
+  const rawNameInput = normalizePlainText(body.name || body.studentName || '');
+  const parsed = parseContributorIdentity(rawNameInput || email, effectiveCourse);
+  const finalName = (parsed.name || 'Student Contributor').slice(0, 100);
+  const finalCourse = parsed.course;
+
+  const requestedRole = normalizePlainText(body.role || '');
+  const role = ALLOWED_CONTRIBUTOR_ROLES.includes(requestedRole)
+    ? requestedRole
+    : 'PYQs Provider';
+
+  const rawPoints = Number(body.points);
+  const points = (body.points !== undefined && body.points !== null && Number.isFinite(rawPoints) && rawPoints >= 0)
+    ? Math.floor(rawPoints)
+    : undefined;
+
+  const submissionId = normalizePlainText(body.submissionId || '').slice(0, 128);
+
+  return {
+    ok: true,
+    value: {
+      email,
+      name: finalName,
+      course: finalCourse,
+      formattedName: finalCourse ? `${finalName} {${finalCourse}}` : finalName,
+      avatar: contributorInitials(finalName),
+      role,
+      points,
+      submissionId,
+    },
+  };
+}
+
+/**
+ * Return ONLY public contributor display fields:
+ *   id, name, course, formattedName, avatar, role, optional points & contributions.
  * Never returns email addresses, phone numbers, or user account UIDs.
  */
 export function sanitizePublicContributor(doc) {
   if (!doc || typeof doc !== 'object') return null;
+  const parsed = parseContributorIdentity(doc.name || doc.displayName || '', doc.course || '');
   const parsedPoints = Number(doc.points);
+  const rawContributions = doc.contributions !== undefined ? doc.contributions : doc.approvedCount;
+  const parsedContributions = Number(rawContributions);
+  const safeAvatar = typeof doc.avatar === 'string' ? normalizePlainText(doc.avatar).slice(0, 4) : '';
   const out = {
     id: doc.id || '',
-    name: sanitizeDisplayName(doc.name || ''),
-    avatar: typeof doc.avatar === 'string' ? doc.avatar : '',
+    name: parsed.name,
+    course: parsed.course,
+    formattedName: parsed.formattedName,
+    avatar: safeAvatar || (parsed.name ? contributorInitials(parsed.name) : ''),
     role: typeof doc.role === 'string' ? doc.role : '',
   };
   if (doc.points !== undefined && doc.points !== null && Number.isFinite(parsedPoints) && parsedPoints >= 0) {
     out.points = Math.floor(parsedPoints);
+  }
+  if (rawContributions !== undefined && rawContributions !== null && Number.isFinite(parsedContributions) && parsedContributions >= 0) {
+    out.contributions = Math.floor(parsedContributions);
   }
   return out;
 }

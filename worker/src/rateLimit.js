@@ -55,6 +55,7 @@ export const PUBLIC_LIMIT = 60;
 export const PUBLIC_WRITE_LIMITS = {
   upload: 10,
   report: 10,
+  bot: 6,
 };
 
 /**
@@ -81,6 +82,7 @@ export const SENSITIVE_LIMITS = {
   invalidate: 10,
   emailapproved: 30,
   emailrejected: 30,
+  contributorregister: 30,
   userexport: 10,
   userdelete: 5,
 };
@@ -230,11 +232,16 @@ export function getClientIP(request) {
 export function normalizeEndpoint(url) {
   const path = new URL(url).pathname;
   if (path.startsWith('/api/pyqs/search')) return 'search';
+  if (path.startsWith('/api/pyqs/view')) return 'view';
   if (path.startsWith('/api/pyqs')) return 'pyqs';
+  if (path.startsWith('/api/contributors/auto-register')) return 'contributorregister';
   if (path.startsWith('/api/contributors')) return 'contributors';
+  if (path.startsWith('/api/document-types')) return 'doctypes';
   if (path.startsWith('/api/courses')) return 'courses';
   if (path.startsWith('/api/homepage')) return 'homepage';
   if (path.startsWith('/api/stats')) return 'stats';
+  if (path.startsWith('/api/admin/pending')) return 'adminpending';
+  if (path.startsWith('/api/admin/cache/purge')) return 'invalidate';
   if (path.startsWith('/api/notify')) return 'notify';
   if (path.startsWith('/api/invalidate')) return 'invalidate';
   if (path.startsWith('/api/email/submission-received')) return 'emailsubmission';

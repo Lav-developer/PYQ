@@ -92,36 +92,67 @@
         if (_paperVerificationBlockEl) return _paperVerificationBlockEl;
         _paperVerificationBlockEl = document.createElement('div');
         _paperVerificationBlockEl.id = 'paperVerificationBlock';
-        _paperVerificationBlockEl.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,0.97);z-index:1085;display:none;align-items:center;justify-content:center;padding:1rem;';
-        _paperVerificationBlockEl.innerHTML = `<div style="max-width:460px;width:100%;background:linear-gradient(180deg, rgba(15,23,42,0.96), rgba(15,23,42,0.88));border:1px solid rgba(110,231,216,0.22);border-radius:22px;padding:1.5rem 1.25rem;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,0.5);"><div style="width:64px;height:64px;margin:0 auto 12px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#f59e0b,#f97316);color:#fff;font-size:1.6rem;"><i class="fas fa-envelope"></i></div><h5 style="color:#f8fafc;font-weight:800;margin:0 0 8px;">Verify your email to continue</h5><p style="color:rgba(203,213,225,0.78);font-size:13px;line-height:1.5;margin:0 0 14px;">We sent a link to <strong id="paperVerificationBlockEmail" style="color:#f8fafc;"></strong>. Verify to preview, download and comment.</p><div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;"><button class="btn btn-primary btn-sm" onclick="resendVerificationEmail()"><i class="fas fa-redo me-1"></i> Resend</button><button class="btn btn-outline-light btn-sm" onclick="checkEmailVerification()"><i class="fas fa-check me-1"></i> I verified</button><button class="btn btn-outline-danger btn-sm" onclick="logoutAndChangeEmail()">Use different email</button></div></div>`;
+        _paperVerificationBlockEl.setAttribute('data-verification-overlay', 'true');
+        _paperVerificationBlockEl.setAttribute('role', 'dialog');
+        _paperVerificationBlockEl.setAttribute('aria-modal', 'true');
+        _paperVerificationBlockEl.setAttribute('aria-label', 'Verify your email');
+        _paperVerificationBlockEl.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,0.88);z-index:1050;display:none;align-items:center;justify-content:center;padding:1rem;pointer-events:auto;';
+        _paperVerificationBlockEl.innerHTML = `<div style="max-width:460px;width:100%;background:linear-gradient(180deg, rgba(15,23,42,0.98), rgba(15,23,42,0.94));border:1px solid rgba(110,231,216,0.28);border-radius:22px;padding:1.5rem 1.25rem;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,0.5);position:relative;pointer-events:auto;"><button type="button" class="btn-close btn-close-white" data-action="dismiss-verification" onclick="typeof dismissEmailVerificationPrompt==='function'?dismissEmailVerificationPrompt(event):(document.getElementById('paperVerificationBlock').style.display='none')" aria-label="Close and continue browsing" style="position:absolute;top:14px;right:14px;"></button><div style="width:64px;height:64px;margin:0 auto 12px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#f59e0b,#f97316);color:#0f172a;font-size:1.6rem;"><i class="fas fa-envelope" aria-hidden="true"></i></div><h5 style="color:#f8fafc;font-weight:800;margin:0 0 8px;">Verify your email</h5><p style="color:rgba(226,232,240,0.86);font-size:13px;line-height:1.5;margin:0 0 14px;">We sent a verification link to <strong id="paperVerificationBlockEmail" style="color:#f8fafc;"></strong>. Verify to post comments or update account settings. Previews and downloads are always free.</p><div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;"><button type="button" class="btn btn-primary btn-sm" data-action="resend-verification" onclick="resendVerificationEmail(event)"><i class="fas fa-redo me-1" aria-hidden="true"></i> Resend</button><button type="button" class="btn btn-outline-light btn-sm" data-action="check-verification" onclick="checkEmailVerification(event)"><i class="fas fa-check me-1" aria-hidden="true"></i> I verified</button><button type="button" class="btn btn-outline-danger btn-sm" data-action="use-different-email" onclick="logoutAndChangeEmail(event)">Use different email</button></div><div style="margin-top:12px;"><button type="button" class="btn btn-link btn-sm" style="color:#9cecf3;" data-action="dismiss-verification" onclick="typeof dismissEmailVerificationPrompt==='function'?dismissEmailVerificationPrompt(event):(document.getElementById('paperVerificationBlock').style.display='none')">Continue viewing paper</button></div></div>`;
+        _paperVerificationBlockEl.addEventListener('click', (ev) => {
+            if (ev.target === _paperVerificationBlockEl) hidePaperVerificationBlock();
+        });
         document.body.appendChild(_paperVerificationBlockEl);
         return _paperVerificationBlockEl;
     }
     function showPaperVerificationBlock() {
-        if (!currentUser) return;
+        if (window.__isResettingAuth || !currentUser) return;
+        // Delegate to the shared, dismissible prompt from script.js when available
+        // so only one clean dialog opens and no duplicate backdrop/listeners stack.
+        if (typeof window.showEmailVerificationPrompt === 'function') {
+            hidePaperVerificationBlock();
+            window.showEmailVerificationPrompt({ force: true });
+            return;
+        }
+        const modalEl = document.getElementById('emailVerificationModal');
+        const emailEl = document.getElementById('verificationEmail');
+        if (emailEl) emailEl.textContent = currentUser.email || '';
+        if (modalEl) {
+            modalEl.removeAttribute('data-bs-backdrop');
+            modalEl.removeAttribute('data-bs-keyboard');
+            if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+                const m = bootstrap.Modal.getOrCreateInstance(modalEl, { backdrop: true, keyboard: true });
+                m.show();
+            } else {
+                modalEl.classList.add('show');
+                modalEl.style.display = 'block';
+            }
+            return;
+        }
         const block = ensurePaperVerificationBlock();
         const el = document.getElementById('paperVerificationBlockEmail');
-        if (el) el.textContent = currentUser.email;
-        if (block) block.style.display = 'flex';
-        const modalEl = document.getElementById('emailVerificationModal');
-        if (modalEl) {
-            const m = bootstrap.Modal.getOrCreateInstance(modalEl, {backdrop:'static', keyboard:false});
-            m.show();
-            modalEl.addEventListener('hidden.bs.modal', function h(){
-                if (currentUser && requiresEmailVerificationPaper(currentUser)) {
-                    setTimeout(()=>{ const mm=bootstrap.Modal.getOrCreateInstance(modalEl,{backdrop:'static',keyboard:false}); mm.show(); },200);
-                } else {
-                    modalEl.removeEventListener('hidden.bs.modal', h);
-                    if (block) block.style.display='none';
-                }
-            });
+        if (el) el.textContent = currentUser.email || '';
+        if (block) {
+            block.style.display = 'flex';
+            block.removeAttribute('aria-hidden');
         }
     }
     function hidePaperVerificationBlock(){
-        const b=document.getElementById('paperVerificationBlock');
-        if(b) b.style.display='none';
-        const me=document.getElementById('emailVerificationModal');
-        if(me) try{ bootstrap.Modal.getInstance(me)?.hide(); }catch(e){}
+        if (typeof window.cleanupVerificationUI === 'function') {
+            window.cleanupVerificationUI();
+            return;
+        }
+        const b = document.getElementById('paperVerificationBlock');
+        if (b) {
+            b.style.display = 'none';
+            b.setAttribute('aria-hidden', 'true');
+        }
+        const me = document.getElementById('emailVerificationModal');
+        if (me) {
+            try { bootstrap.Modal.getInstance(me)?.hide(); } catch (e) {}
+            me.classList.remove('show');
+            me.style.display = 'none';
+            me.setAttribute('aria-hidden', 'true');
+        }
     }
     function isPaperVerifiedOrPrompt(){
         if (currentUser && requiresEmailVerificationPaper(currentUser)) { showPaperVerificationBlock(); return false; }
@@ -214,9 +245,7 @@
         try { window.open(url, '_blank', 'noopener,noreferrer'); } catch(e){ window.location.href = url; }
     }
     function loadPreviewOnSameSite(url, title){
-        // Stay on same site — load URL into the main preview frame instead of window.open
-        if (!currentUser) { if (typeof openSearchGateModal === 'function') openSearchGateModal(); else openLoginModal(); return; }
-        if (requiresEmailVerificationPaper(currentUser)) { showPaperVerificationBlock(); return; }
+        // Stay on same site — previews & downloads are free (no login/verification wall).
         incrementViews(currentPaper.id);
         // Phones/tablets: never inject an iframe — hosts can break out and leave the archive
         if(!canUseInlinePreview()){
@@ -272,8 +301,12 @@
     let currentUser = null;
     let deferredCommentsPaperId = '';
 
-    // Auth listener for comment UI + paper lock + email verification (forces signup + verification)
+    // Auth listener for comment UI (viewing/previewing/downloading papers is always free)
     function _onAuthStateChanged(user) {
+        if (window.__isResettingAuth) {
+            hidePaperVerificationBlock();
+            return;
+        }
         currentUser = user || null;
         updateCommentAuthUI();
         updatePaperLockUI();
@@ -288,14 +321,13 @@
                 deferredCommentsPaperId = '';
                 loadComments(paperId);
             }
-            // check verification after reload
+            // Refresh verification state silently; never lock paper viewing behind verification.
             user.reload().then(() => {
-                if (requiresEmailVerificationPaper(user)) {
-                    showPaperVerificationBlock();
-                } else {
+                if (window.__isResettingAuth || currentUser !== user) return;
+                if (!requiresEmailVerificationPaper(user)) {
                     hidePaperVerificationBlock();
                 }
-            }).catch(()=>{ if (requiresEmailVerificationPaper(user)) showPaperVerificationBlock(); });
+            }).catch(() => {});
         }
     }
 
@@ -310,31 +342,14 @@
         }
     }
     function updatePaperLockUI(){
-        if (!paperLockOverlayEl || !document.getElementById('paperContent')) return;
-        // only apply after paper is loaded; otherwise keep hidden
-        if (!currentPaper) {
+        // Browsing, previewing, and downloading PYQs is 100% open — never lock the card.
+        if (paperLockOverlayEl) {
             paperLockOverlayEl.style.display = 'none';
-            document.getElementById('paperContent')?.classList.remove('locked');
-            return;
         }
-        const isLocked = !currentUser;
-        const card = document.getElementById('paperContent');
-        if (isLocked) {
-            paperLockOverlayEl.style.display = 'flex';
-            card.classList.add('locked');
-        } else {
-            paperLockOverlayEl.style.display = 'none';
-            card.classList.remove('locked');
-        }
+        document.getElementById('paperContent')?.classList.remove('locked');
     }
-    // expose helpers for inline onclick that should gate
+    // Retained for backward compatibility with inline references; papers stay unlocked.
     window._paperRequiresLogin = function(){
-        if (!currentUser) {
-            // use same search gate modal if available (from script.js), else fallback to login
-            if (typeof openSearchGateModal === 'function') openSearchGateModal();
-            else openLoginModal();
-            return true;
-        }
         return false;
     };
 
@@ -514,18 +529,44 @@
         // Title
         titleEl.textContent = title;
 
+        // Resolve public contributor label ("Name {Course}" or "Name") — never displays raw emails.
+        const rawContribName = String(
+            p.contributorDisplayName || p.contributorName || p.studentName || p.uploadedByName || p.uploadedBy || ''
+        ).replace(/\s+/g, ' ').trim();
+        const rawContribCourse = String(p.contributorCourse || p.studentCourse || '').replace(/\s+/g, ' ').trim();
+        let contributorLabel = '';
+        if (rawContribName && !rawContribName.includes('@')) {
+            const safeCourse = rawContribCourse && rawContribCourse.toLowerCase() !== 'general' && !rawContribCourse.includes('@')
+                ? rawContribCourse
+                : '';
+            if (window.DSMNRUPoints && typeof window.DSMNRUPoints.formatContributorName === 'function') {
+                const parsed = typeof window.DSMNRUPoints.parseContributorIdentity === 'function'
+                    ? window.DSMNRUPoints.parseContributorIdentity(rawContribName, safeCourse)
+                    : { name: rawContribName, course: safeCourse };
+                contributorLabel = window.DSMNRUPoints.formatContributorName(parsed.name, parsed.course);
+            } else {
+                const m = rawContribName.match(/^([^{}]+?)\s*\{([^{}]*)\}\s*$/);
+                const bn = m ? m[1].trim() : rawContribName.replace(/[{}]/g, '').trim();
+                const bc = (m && m[2] ? m[2].trim() : '') || safeCourse;
+                contributorLabel = bn ? (bc ? `${bn} {${bc}}` : bn) : '';
+            }
+        } else if (window.DSMNRU_PYQ_SEO_META && window.DSMNRU_PYQ_SEO_META.contributor) {
+            contributorLabel = String(window.DSMNRU_PYQ_SEO_META.contributor).trim();
+        }
+
         // Meta pills
         const pills = [`<span class="meta-pill">Type: ${escapeHtml(typeLabel)}</span>`];
-        pills.push(`<span class="meta-pill views"><i class="fas fa-eye"></i> ${views} views</span>`);
-        if(course) pills.push(`<span class="meta-pill"><i class="fas fa-graduation-cap"></i> ${escapeHtml(course)}</span>`);
-        if(semester) pills.push(`<span class="meta-pill"><i class="fas fa-layer-group"></i> ${escapeHtml(semester)}</span>`);
-        if(session) pills.push(`<span class="meta-pill session"><i class="fas fa-calendar"></i> ${escapeHtml(session)}</span>`);
-        if(branch) pills.push(`<span class="meta-pill"><i class="fas fa-code-branch"></i> ${escapeHtml(branch)}</span>`);
+        pills.push(`<span class="meta-pill views"><i class="fas fa-eye" aria-hidden="true"></i> ${views} views</span>`);
+        if(course) pills.push(`<span class="meta-pill"><i class="fas fa-graduation-cap" aria-hidden="true"></i> ${escapeHtml(course)}</span>`);
+        if(semester) pills.push(`<span class="meta-pill"><i class="fas fa-layer-group" aria-hidden="true"></i> ${escapeHtml(semester)}</span>`);
+        if(session) pills.push(`<span class="meta-pill session"><i class="fas fa-calendar" aria-hidden="true"></i> ${escapeHtml(session)}</span>`);
+        if(branch) pills.push(`<span class="meta-pill"><i class="fas fa-code-branch" aria-hidden="true"></i> ${escapeHtml(branch)}</span>`);
+        if(contributorLabel) pills.push(`<span class="meta-pill contributor" id="paperContributorPill"><i class="fas fa-user-check" aria-hidden="true"></i> Contributed by ${escapeHtml(contributorLabel)}</span>`);
         metaRowEl.innerHTML = pills.join('');
 
         submetaEl.innerHTML = `
-            ${createdAt ? `<span><i class="fas fa-clock"></i> Added: ${escapeHtml(formatDate(createdAt))}</span>` : ''}
-            <span style="margin-left:10px;"><i class="fas fa-link"></i> ID: <code style="background: rgba(255,255,255,0.08); padding:2px 6px; border-radius:6px;">${escapeHtml(p.id)}</code></span>
+            ${createdAt ? `<span><i class="fas fa-clock" aria-hidden="true"></i> Added: ${escapeHtml(formatDate(createdAt))}</span>` : ''}
+            <span style="margin-left:10px;"><i class="fas fa-link" aria-hidden="true"></i> ID: <code style="background: rgba(255,255,255,0.08); padding:2px 6px; border-radius:6px;">${escapeHtml(p.id)}</code></span>
         `;
 
         // Actions
@@ -542,14 +583,18 @@
                 ? (primaryMeta.label === 'Preview' ? 'Preview PDF' : 'Open PDF')
                 : 'Download PDF';
             const primaryIcon = desktopPreview ? primaryMeta.icon : 'fas fa-download';
-            actionsHtml += `<button class="btn-paper btn-paper-primary" id="btnPreviewPrimary"><i class="${primaryIcon}"></i> ${primaryLabel}</button>`;
-            actionsHtml += `<button class="btn-paper btn-paper-secondary" id="btnServer1"><i class="fas fa-download"></i> Server 1</button>`;
+            const directHref = /^https?:\/\//i.test(String(primary || '').trim()) ? String(primary).trim() : '';
+            actionsHtml += `<button class="btn-paper btn-paper-primary" id="btnPreviewPrimary"><i class="${primaryIcon}" aria-hidden="true"></i> ${primaryLabel}</button>`;
+            if (directHref) {
+                actionsHtml += `<a class="btn-paper btn-paper-secondary" id="btnDirectDownload" href="${escapeHtml(directHref)}" target="_blank" rel="noopener noreferrer" download><i class="fas fa-file-arrow-down" aria-hidden="true"></i> Direct Download</a>`;
+            }
+            actionsHtml += `<button class="btn-paper btn-paper-secondary" id="btnServer1"><i class="fas fa-server" aria-hidden="true"></i> Server 1</button>`;
         }
         if(secondary){
-            actionsHtml += `<button class="btn-paper btn-paper-secondary" id="btnServer2"><i class="${secondaryMeta.icon}"></i> Server 2</button>`;
+            actionsHtml += `<button class="btn-paper btn-paper-secondary" id="btnServer2"><i class="${secondaryMeta.icon}" aria-hidden="true"></i> Server 2</button>`;
         }
-        actionsHtml += `<button class="btn-paper btn-paper-danger" id="btnReport"><i class="fas fa-triangle-exclamation"></i> Report Broken</button>`;
-        actionsHtml += `<a href="/" class="btn-paper btn-paper-secondary"><i class="fas fa-arrow-left"></i> All Papers</a>`;
+        actionsHtml += `<button class="btn-paper btn-paper-danger" id="btnReport"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> Report Broken Link / Takedown</button>`;
+        actionsHtml += `<a href="/" class="btn-paper btn-paper-secondary"><i class="fas fa-arrow-left" aria-hidden="true"></i> All Papers</a>`;
 
         actionsBarEl.innerHTML = actionsHtml;
 
@@ -561,13 +606,14 @@
             <li><span>Semester</span> <strong>${escapeHtml(semester || '-')}</strong></li>
             <li><span>Session</span> <strong>${escapeHtml(session || '-')}</strong></li>
             <li><span>Branch</span> <strong>${escapeHtml(branch || '-')}</strong></li>
+            ${contributorLabel ? `<li><span>Contributor</span> <strong>${escapeHtml(contributorLabel)}</strong></li>` : ''}
             <li><span>Views</span> <strong id="infoViews">${views}</strong></li>
             <li><span>Document ID</span> <strong style="font-family: monospace; font-size: 12px;">${escapeHtml(p.id)}</strong></li>
         `;
 
         if (documentType !== 'pyq') {
             const rows = [['Type', typeLabel], ['Course', course], ['Semester', semester],
-                ['Subject', p.subject], ['Session', session], ['Branch', branch]];
+                ['Subject', p.subject], ['Session', session], ['Branch', branch], ['Contributor', contributorLabel]];
             infoListEl.innerHTML = rows.filter(([, value]) => value).map(([label, value]) =>
                 `<li><span>${label}</span><strong>${escapeHtml(value)}</strong></li>`).join('')
                 + `<li><span>Views</span><strong id="infoViews">${views}</strong></li>`;
@@ -580,6 +626,10 @@
         const previewBtn = document.getElementById('btnPreviewPrimary');
         if(previewBtn && primary){
             previewBtn.addEventListener('click', () => openPreview(p.id, primary, title));
+        }
+        const directBtn = document.getElementById('btnDirectDownload');
+        if(directBtn && primary){
+            directBtn.addEventListener('click', () => incrementViews(p.id));
         }
         const s1Btn = document.getElementById('btnServer1');
         if(s1Btn && primary){
@@ -657,8 +707,6 @@
     }
 
     function openPreview(id, url, title){
-        if (!currentUser) { if (typeof openSearchGateModal === 'function') openSearchGateModal(); else openLoginModal(); return; }
-        if (requiresEmailVerificationPaper(currentUser)) { showPaperVerificationBlock(); return; }
         if(!canUseInlinePreview()){
             incrementViews(id);
             openFileOffsite(url);
@@ -685,8 +733,6 @@
     }
 
     function handleDownloadClick(id){
-        if (!currentUser) { if (typeof openSearchGateModal === 'function') openSearchGateModal(); else openLoginModal(); return; }
-        if (requiresEmailVerificationPaper(currentUser)) { showPaperVerificationBlock(); return; }
         incrementViews(id);
     }
     window.handleDownloadClick = handleDownloadClick;
@@ -741,44 +787,80 @@
         modal.show();
     }
 
-    // Views
+    // Views — optimistic UI updates immediately; backend persistence is strictly
+    // deduplicated once per paper ID per page session (and performs 0 KV writes).
+    const countedViewIds = new Set();
     function incrementViews(id){
         if(!id) return;
-        // optimistic UI (immediate, no SDK wait)
+        // optimistic UI (immediate, no SDK wait, 0 KV writes)
         if(currentPaper && currentPaper.id===id){
             currentPaper.views = (currentPaper.views||0)+1;
             const el = document.getElementById('infoViews');
             if(el) el.textContent = currentPaper.views;
             // update pills
             const pill = document.querySelector('.meta-pill.views');
-            if(pill) pill.innerHTML = `<i class="fas fa-eye"></i> ${currentPaper.views} views`;
+            if(pill) pill.innerHTML = `<i class="fas fa-eye" aria-hidden="true"></i> ${currentPaper.views} views`;
         }
-        // Firestore write — only reached by verified users (gated by callers).
-        // Lazily initializes Firestore; never blocks the UI.
-        _dbReady().then(dbRef => {
-            return dbRef.collection('pyqs').doc(id).set(
-                { views: firebase.firestore.FieldValue.increment(1) }, { merge: true }
-            );
-        }).catch(e => console.warn('view inc failed', e && e.message));
+        // Only persist once per paper per page session for verified signed-in users
+        // (never triggers KV PUT writes or duplicate Firestore writes on repeat clicks).
+        if (countedViewIds.has(id)) return;
+        if (currentUser && !requiresEmailVerificationPaper(currentUser)) {
+            countedViewIds.add(id);
+            _dbReady().then(dbRef => {
+                return dbRef.collection('pyqs').doc(id).set(
+                    { views: firebase.firestore.FieldValue.increment(1) }, { merge: true }
+                );
+            }).catch(e => {
+                countedViewIds.delete(id);
+                console.warn('view inc failed', e && e.message);
+            });
+        }
     }
 
-    // Related papers — served by the Worker API search endpoint, which runs
-    // against the KV-cached search index (no full Firestore collection reads).
+    // Related papers — prefer the browser's fresh complete localStorage catalog
+    // (0 network / 0 KV reads) when already cached; otherwise query the
+    // edge-cached Worker API search endpoint (no full Firestore reads).
+    function readLocalRelatedPyqs(p) {
+        try {
+            const entry = (window.DSMNRUPoints && typeof window.DSMNRUPoints.readLocalCache === 'function')
+                ? window.DSMNRUPoints.readLocalCache('dsmnru_cache_pyqs_v1')
+                : null;
+            if (!entry || !entry.fresh || !entry.data || entry.data.complete !== true || !Array.isArray(entry.data.items)) {
+                return null;
+            }
+            const pool = entry.data.items.filter(item => item && item.id !== p.id);
+            const courseLow = String(p.course || '').toLowerCase().trim();
+            let matched = courseLow
+                ? pool.filter(item => String(item.course || item.category || '').toLowerCase().trim() === courseLow)
+                : pool;
+            if (!matched.length) matched = pool;
+            return matched.slice().sort((a, b) => (Number(b.views) || 0) - (Number(a.views) || 0)).slice(0, 12);
+        } catch (e) {
+            return null;
+        }
+    }
+
     async function loadRelated(p){
         relatedSectionEl.style.display = 'block';
-        relatedGridEl.innerHTML = `<div class="skeleton-box" style="height:90px;"></div><div class="skeleton-box" style="height:90px;"></div><div class="skeleton-box" style="height:90px;"></div>`;
-        relatedSubtitleEl.textContent = 'Fetching related papers...';
+        const localItems = readLocalRelatedPyqs(p);
+        if (!localItems) {
+            relatedGridEl.innerHTML = `<div class="skeleton-box" style="height:90px;"></div><div class="skeleton-box" style="height:90px;"></div><div class="skeleton-box" style="height:90px;"></div>`;
+            relatedSubtitleEl.textContent = 'Fetching related papers...';
+        }
         try {
-            // Query the Worker search index for papers in the same course
-            const params = { limit: '12', sort: 'popular' };
-            if (p.course) params.course = p.course;
-            const result = await _paperApi.searchPyqs(params);
-            let items = (result.items || []).filter(item => item.id !== p.id);
+            let items = localItems;
+            if (!items) {
+                // Query the edge-cached Worker search index for papers in the same course
+                const params = { limit: '12', sort: 'popular' };
+                if (p.course) params.course = p.course;
+                const result = await _paperApi.searchPyqs(params);
+                items = (result.items || []).filter(item => item.id !== p.id);
 
-            // If no course match, fall back to most popular papers overall
-            if (items.length === 0) {
-                const fallback = await _paperApi.searchPyqs({ limit: '12', sort: 'popular' });
-                items = (fallback.items || []).filter(item => item.id !== p.id);
+                // If no course match, fall back to most popular papers overall
+                if (items.length === 0) {
+                    const fallback = await _paperApi.searchPyqs({ limit: '12', sort: 'popular' });
+                    items = (fallback.items || []).filter(item => item.id !== p.id);
+                }
             }
 
             // prioritize same semester + sort by views (same behavior as before)

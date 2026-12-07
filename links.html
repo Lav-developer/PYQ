@@ -45,12 +45,17 @@
 </head>
 <body>
     <a href="#main-content" class="skip-to-content">Skip to main content</a>
-    <header class="header-container">
+    <header class="header-container site-sticky-header paper-compact-header">
         <div class="container">
             <div class="header-content">
                 <div class="header-top">
-                    <h1><i class="fas fa-graduation-cap" aria-hidden="true"></i> DSMNRU Archive</h1>
-                    <div class="user-profile-section">
+                    <h1><a href="/" class="header-brand-link" style="color:inherit;text-decoration:none;"><i class="fas fa-graduation-cap" aria-hidden="true"></i> DSMNRU Archive</a></h1>
+                    <div class="header-controls">
+                        <button type="button" id="themeToggleBtn" class="btn-theme-toggle" data-theme-toggle aria-pressed="false" aria-label="Switch to light theme">
+                            <i class="fas fa-sun" aria-hidden="true"></i>
+                            <span class="theme-toggle-label">Light</span>
+                        </button>
+                        <div class="user-profile-section">
                         <button id="profileBtn" class="btn-user-profile" type="button" aria-label="Open profile menu" aria-haspopup="menu" aria-expanded="false" aria-controls="profileDropdown" onclick="toggleProfileDropdown()">
                             <i class="fas fa-user-circle" aria-hidden="true"></i>
                             <span id="userDisplayName">Login</span>
@@ -78,16 +83,21 @@
                                 <button type="button" role="menuitem" class="dropdown-item text-danger" onclick="logout()"><i class="fas fa-sign-out-alt" aria-hidden="true"></i> Logout</button>
                             </div>
                         </div>
+                        </div>
                     </div>
                 </div>
                 <p class="subtitle">A curated collection of essential links for students</p>
-                <nav class="page-nav" aria-label="Site sections">
-                    <a class="page-nav-link" href="/"><i class="fas fa-file-alt" aria-hidden="true"></i> PYQs</a>
-                    <a class="page-nav-link" href="contributors.html"><i class="fas fa-users" aria-hidden="true"></i> Contributors</a>
-                    <a class="page-nav-link" href="tools.html"><i class="fas fa-tools" aria-hidden="true"></i> Tools</a>
-                    <a class="page-nav-link" href="download.html"><i class="fas fa-download" aria-hidden="true"></i> Download App</a>
-                    <a class="page-nav-link page-nav-support" href="https://www.sygil.app/dsmnrupyq/support" target="_blank" rel="noopener noreferrer" aria-label="Support or donate voluntarily via Sygil (opens in a new tab)"><i class="fas fa-mug-hot" aria-hidden="true"></i> Support / Donate (Voluntary)</a>
-                </nav>
+                <div class="page-nav-sticky-wrap">
+                    <nav class="page-nav" aria-label="Site sections">
+                        <a class="page-nav-link" href="/"><i class="fas fa-file-alt" aria-hidden="true"></i> PYQs</a>
+                        <a class="page-nav-link" href="/#upload-section"><i class="fas fa-cloud-upload-alt" aria-hidden="true"></i> Upload</a>
+                        <a class="page-nav-link" href="contributors.html"><i class="fas fa-users" aria-hidden="true"></i> Contributors</a>
+                        <a class="page-nav-link" href="tools.html"><i class="fas fa-tools" aria-hidden="true"></i> Tools</a>
+                        <a class="page-nav-link active" aria-current="page" href="links.html"><i class="fas fa-link" aria-hidden="true"></i> Links</a>
+                        <a class="page-nav-link" href="download.html"><i class="fas fa-download" aria-hidden="true"></i> Download App</a>
+                        <a class="page-nav-link page-nav-support" href="https://www.sygil.app/dsmnrupyq/support" target="_blank" rel="noopener noreferrer" aria-label="Support or donate voluntarily via Sygil (opens in a new tab)"><i class="fas fa-mug-hot" aria-hidden="true"></i> Support (Voluntary)</a>
+                    </nav>
+                </div>
             </div>
         </div>
     </header>
@@ -154,7 +164,7 @@
     <div class="modal fade" id="profileModal" tabindex="-1" aria-labelledby="profileModalLabel" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="profileModalLabel"><i class="fas fa-user" aria-hidden="true"></i> My Profile</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><form id="profileForm"><div class="mb-3"><label class="form-label" for="profileName">Full Name</label><input id="profileName" class="form-control" required></div><div class="mb-3"><label class="form-label" for="profileEmail">Email Address</label><input id="profileEmail" class="form-control" type="email" readonly></div><div class="mb-3"><label class="form-label" for="profileCourse">Course</label><input id="profileCourse" class="form-control" required></div><div class="mb-3"><label class="form-label" for="profilePhone">Phone Number <span class="text-muted small">(optional)</span></label><input id="profilePhone" class="form-control" type="tel" placeholder="Optional &mdash; not required"></div><div class="mb-3"><label class="form-label">Created</label><p id="profileCreatedDate" class="form-control-plaintext"></p></div><div id="profileError" class="alert alert-danger" role="alert" aria-live="assertive" style="display:none;"></div><div id="profileSuccess" class="alert alert-success" role="status" aria-live="polite" style="display:none;"></div><button type="submit" class="btn btn-primary w-100">Save Profile</button></form><div class="data-rights-panel" role="region" aria-label="Your data and privacy rights"><h6><i class="fas fa-user-shield me-1" aria-hidden="true"></i> Your Data &amp; Privacy Rights (DPDP Act)</h6><p class="data-rights-desc">Export a JSON copy of your data or permanently delete your account and erase personal data.</p><div class="data-rights-actions"><button type="button" class="btn btn-outline-info btn-sm" onclick="exportMyUserData()"><i class="fas fa-file-export me-1" aria-hidden="true"></i> Export My Data (JSON)</button><button type="button" class="btn btn-outline-danger btn-sm" onclick="deleteAccountConfirm()"><i class="fas fa-trash-alt me-1" aria-hidden="true"></i> Delete Account &amp; Erase My Data</button></div></div></div></div></div></div>
     <div class="modal fade" id="settingsModal" tabindex="-1" aria-labelledby="settingsModalLabel" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="settingsModalLabel"><i class="fas fa-cog" aria-hidden="true"></i> Settings</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><div class="d-grid gap-2"><button type="button" class="btn btn-outline-light" onclick="openChangePasswordModal()">Change Password</button></div><div class="data-rights-panel" role="region" aria-label="Privacy and data rights"><h6><i class="fas fa-user-shield me-1" aria-hidden="true"></i> Privacy &amp; Data Rights (DPDP Act)</h6><div class="data-rights-actions"><button type="button" class="btn btn-outline-light btn-sm" data-open-consent>Privacy &amp; Cookie Settings</button><button type="button" class="btn btn-outline-info btn-sm" onclick="exportMyUserData()">Export My Data (JSON)</button><button type="button" class="btn btn-outline-danger btn-sm" onclick="deleteAccountConfirm()">Delete Account &amp; Erase My Data</button></div></div></div></div></div></div>
     <div class="modal fade" id="changePasswordModal" tabindex="-1" aria-labelledby="changePasswordModalLabel" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="changePasswordModalLabel">Change Password</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><form id="changePasswordForm"><div class="mb-3"><label class="form-label" for="currentPassword">Current Password</label><input id="currentPassword" class="form-control" type="password" required></div><div class="mb-3"><label class="form-label" for="newPassword">New Password</label><input id="newPassword" class="form-control" type="password" required></div><div class="mb-3"><label class="form-label" for="confirmNewPassword">Confirm New Password</label><input id="confirmNewPassword" class="form-control" type="password" required></div><div id="passwordError" class="alert alert-danger" role="alert" aria-live="assertive" style="display:none;"></div><div id="passwordSuccess" class="alert alert-success" role="status" aria-live="polite" style="display:none;"></div><button type="submit" class="btn btn-primary w-100">Update Password</button></form></div></div></div></div>
-    <div class="modal fade" id="emailVerificationModal" tabindex="-1" aria-labelledby="emailVerificationModalLabel" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="emailVerificationModalLabel">Verify Email</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><p>We sent a verification link to <strong id="verificationEmail"></strong>.</p><div class="d-grid gap-2"><button type="button" class="btn btn-primary" id="resendVerificationBtn" onclick="resendVerificationEmail()">Resend verification email</button><button type="button" class="btn btn-outline-light" onclick="logoutAndChangeEmail()">Use a different email</button></div></div></div></div></div>
+    <div class="modal fade" id="emailVerificationModal" tabindex="-1" aria-labelledby="emailVerificationModalLabel" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="emailVerificationModalLabel">Verify Email</h5><button type="button" class="btn-close" data-bs-dismiss="modal" data-action="dismiss-verification" onclick="dismissEmailVerificationPrompt(event)" aria-label="Close"></button></div><div class="modal-body"><p>We sent a verification link to <strong id="verificationEmail"></strong>. You can dismiss this window to keep browsing free.</p><div class="d-grid gap-2"><button type="button" class="btn btn-primary" id="resendVerificationBtn" data-action="resend-verification" onclick="resendVerificationEmail(event)">Resend verification email</button><button type="button" class="btn btn-outline-light" data-action="check-verification" onclick="checkEmailVerification(event)">I verified — Check</button><button type="button" class="btn btn-outline-danger" id="useDifferentEmailBtn" data-action="use-different-email" onclick="logoutAndChangeEmail(event)">Use different email</button><button type="button" class="btn btn-link btn-sm" data-bs-dismiss="modal" data-action="dismiss-verification" onclick="dismissEmailVerificationPrompt(event)">Continue browsing free</button></div></div></div></div></div>
     <div class="modal fade" id="profileCompletionModal" tabindex="-1" aria-labelledby="profileCompletionModalLabel" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="profileCompletionModalLabel"><i class="fas fa-user-check" aria-hidden="true"></i> Complete Your Profile</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><p>Your profile is incomplete. Completing it helps keep your account organized.</p><div class="d-flex gap-2 justify-content-end"><button type="button" class="btn btn-outline-secondary" onclick="dismissProfileCompletionReminder()">Later</button><button type="button" class="btn btn-primary" onclick="openProfileModalFromReminder()">Complete profile</button></div></div></div></div></div>
 
     <script defer src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
@@ -162,6 +172,7 @@
         window.DSMNRU_API_URL = "https://dsmnru-pyq-api.kush210431-cloudflare.workers.dev";
     </script>
     <script defer src="/consent.js"></script>
+    <script defer src="/support-popup.js"></script>
     <script defer src="/document-types.js"></script>
     <script defer src="script.js?v=documents-1"></script>
     <script>

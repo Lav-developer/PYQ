@@ -45,12 +45,17 @@
 </head>
 <body>
     <a href="#main-content" class="skip-to-content">Skip to main content</a>
-    <header class="header-container">
+    <header class="header-container site-sticky-header paper-compact-header">
         <div class="container">
             <div class="header-content">
                 <div class="header-top">
-                    <h1><i class="fas fa-graduation-cap" aria-hidden="true"></i> DSMNRU Archive</h1>
-                    <div class="user-profile-section">
+                    <h1><a href="/" class="header-brand-link" style="color:inherit;text-decoration:none;"><i class="fas fa-graduation-cap" aria-hidden="true"></i> DSMNRU Archive</a></h1>
+                    <div class="header-controls">
+                        <button type="button" id="themeToggleBtn" class="btn-theme-toggle" data-theme-toggle aria-pressed="false" aria-label="Switch to light theme">
+                            <i class="fas fa-sun" aria-hidden="true"></i>
+                            <span class="theme-toggle-label">Light</span>
+                        </button>
+                        <div class="user-profile-section">
                         <button id="profileBtn" class="btn-user-profile" type="button" aria-label="Open profile menu" aria-haspopup="menu" aria-expanded="false" aria-controls="profileDropdown" onclick="toggleProfileDropdown()">
                             <i class="fas fa-user-circle" aria-hidden="true"></i>
                             <span id="userDisplayName">Login</span>
@@ -78,16 +83,21 @@
                                 <button type="button" role="menuitem" class="dropdown-item text-danger" onclick="logout()"><i class="fas fa-sign-out-alt" aria-hidden="true"></i> Logout</button>
                             </div>
                         </div>
+                        </div>
                     </div>
                 </div>
                 <p class="subtitle">Meet the people who help keep the archive growing</p>
-                <nav class="page-nav" aria-label="Site sections">
-                    <a class="page-nav-link" href="/"><i class="fas fa-file-alt" aria-hidden="true"></i> PYQs</a>
-                    <a class="page-nav-link" href="tools.html"><i class="fas fa-tools" aria-hidden="true"></i> Tools</a>
-                    <a class="page-nav-link" href="links.html"><i class="fas fa-link" aria-hidden="true"></i> Links</a>
-                    <a class="page-nav-link" href="download.html"><i class="fas fa-download" aria-hidden="true"></i> Download App</a>
-                    <a class="page-nav-link page-nav-support" href="https://www.sygil.app/dsmnrupyq/support" target="_blank" rel="noopener noreferrer" aria-label="Support or donate voluntarily via Sygil (opens in a new tab)"><i class="fas fa-mug-hot" aria-hidden="true"></i> Support / Donate (Voluntary)</a>
-                </nav>
+                <div class="page-nav-sticky-wrap">
+                    <nav class="page-nav" aria-label="Site sections">
+                        <a class="page-nav-link" href="/"><i class="fas fa-file-alt" aria-hidden="true"></i> PYQs</a>
+                        <a class="page-nav-link" href="#upload-section"><i class="fas fa-cloud-upload-alt" aria-hidden="true"></i> Upload</a>
+                        <a class="page-nav-link active" aria-current="page" href="contributors.html"><i class="fas fa-users" aria-hidden="true"></i> Contributors</a>
+                        <a class="page-nav-link" href="tools.html"><i class="fas fa-tools" aria-hidden="true"></i> Tools</a>
+                        <a class="page-nav-link" href="links.html"><i class="fas fa-link" aria-hidden="true"></i> Links</a>
+                        <a class="page-nav-link" href="download.html"><i class="fas fa-download" aria-hidden="true"></i> Download App</a>
+                        <a class="page-nav-link page-nav-support" href="https://www.sygil.app/dsmnrupyq/support" target="_blank" rel="noopener noreferrer" aria-label="Support or donate voluntarily via Sygil (opens in a new tab)"><i class="fas fa-mug-hot" aria-hidden="true"></i> Support (Voluntary)</a>
+                    </nav>
+                </div>
             </div>
         </div>
     </header>
@@ -95,8 +105,11 @@
     <main id="main-content" tabindex="-1" class="container mt-4">
         <section class="contributors-section py-5">
             <div class="container">
-                <div class="section-header">
+                <div class="section-header section-header-with-action">
                     <h2><i class="fas fa-users" aria-hidden="true"></i> The heroes who made this archive possible</h2>
+                    <button type="button" id="refreshContributorsBtn" class="btn-cache-refresh" onclick="window.refreshContributorsCache && window.refreshContributorsCache(this)" aria-label="Refresh cached contributors list" title="Fetch latest contributors">
+                        <i class="fas fa-rotate-right" aria-hidden="true"></i> <span>Refresh</span>
+                    </button>
                 </div>
                 <div class="contributors-grid" id="contributorsGrid" aria-live="polite">
                     <div class="contributor-card">Loading contributors...</div>
@@ -113,7 +126,7 @@
             </div>
         </section>
 
-        <section class="upload-section py-5">
+        <section id="upload-section" class="upload-section py-5">
             <div class="container">
                 <div class="row justify-content-center">
                     <div class="col-md-8">
@@ -355,13 +368,15 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h5 class="modal-title" id="emailVerificationModalLabel">Verify Email</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" data-action="dismiss-verification" onclick="dismissEmailVerificationPrompt(event)" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
-                    <p>We sent a verification link to <strong id="verificationEmail"></strong>.</p>
+                    <p>We sent a verification link to <strong id="verificationEmail"></strong>. You can dismiss this window to keep browsing free.</p>
                     <div class="d-grid gap-2">
-                        <button type="button" class="btn btn-primary" id="resendVerificationBtn" onclick="resendVerificationEmail()">Resend verification email</button>
-                        <button type="button" class="btn btn-outline-light" onclick="logoutAndChangeEmail()">Use a different email</button>
+                        <button type="button" class="btn btn-primary" id="resendVerificationBtn" data-action="resend-verification" onclick="resendVerificationEmail(event)">Resend verification email</button>
+                        <button type="button" class="btn btn-outline-light" data-action="check-verification" onclick="checkEmailVerification(event)">I verified — Check</button>
+                        <button type="button" class="btn btn-outline-danger" id="useDifferentEmailBtn" data-action="use-different-email" onclick="logoutAndChangeEmail(event)">Use different email</button>
+                        <button type="button" class="btn btn-link btn-sm" data-bs-dismiss="modal" data-action="dismiss-verification" onclick="dismissEmailVerificationPrompt(event)">Continue browsing free</button>
                     </div>
                 </div>
             </div>
@@ -427,5 +442,6 @@
     <script defer src="points.js"></script>
     <script defer src="/document-types.js"></script>
     <script defer src="script.js?v=documents-1"></script>
+    <script defer src="/support-popup.js"></script>
 </body>
 </html>

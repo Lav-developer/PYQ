@@ -79,8 +79,13 @@
         <div class="container">
             <div class="header-content">
                 <div class="header-top">
-                    <h1><i class="fas fa-graduation-cap" aria-hidden="true"></i> DSMNRU Archive</h1>
-                    <div class="user-profile-section">
+                    <h1><a href="/" class="header-brand-link" style="color:inherit;text-decoration:none;"><i class="fas fa-graduation-cap" aria-hidden="true"></i> DSMNRU Archive</a></h1>
+                    <div class="header-controls">
+                        <button type="button" id="themeToggleBtn" class="btn-theme-toggle" data-theme-toggle aria-pressed="false" aria-label="Switch to light theme">
+                            <i class="fas fa-sun" aria-hidden="true"></i>
+                            <span class="theme-toggle-label">Light</span>
+                        </button>
+                        <div class="user-profile-section">
                         <button id="profileBtn" class="btn-user-profile" type="button" aria-label="Open profile menu" aria-haspopup="menu" aria-expanded="false" aria-controls="profileDropdown" onclick="toggleProfileDropdown()">
                             <i class="fas fa-user-circle" aria-hidden="true"></i>
                             <span id="userDisplayName">Login</span>
@@ -118,17 +123,22 @@
                                 </button>
                             </div>
                         </div>
+                        </div>
                     </div>
                 </div>
                 <p class="subtitle">Your Gateway to Academic Excellence — Free, Student-Run DSMNRU PYQ Archive</p>
 
-                <nav class="page-nav" aria-label="Site sections">
-                    <a class="page-nav-link" href="contributors.html"><i class="fas fa-users" aria-hidden="true"></i> Contributors</a>
-                    <a class="page-nav-link" href="tools.html"><i class="fas fa-tools" aria-hidden="true"></i> Tools</a>
-                    <a class="page-nav-link" href="links.html"><i class="fas fa-link" aria-hidden="true"></i> Links</a>
-                    <a class="page-nav-link" href="download.html"><i class="fas fa-download" aria-hidden="true"></i> Download App</a>
-                    <a class="page-nav-link page-nav-support" href="https://www.sygil.app/dsmnrupyq/support" target="_blank" rel="noopener noreferrer" aria-label="Support or donate voluntarily via Sygil (opens in a new tab)"><i class="fas fa-mug-hot" aria-hidden="true"></i> Support / Donate (Voluntary)</a>
-                </nav>
+                <div class="page-nav-sticky-wrap">
+                    <nav class="page-nav" aria-label="Site sections">
+                        <a class="page-nav-link active" aria-current="page" href="/"><i class="fas fa-file-alt" aria-hidden="true"></i> PYQs</a>
+                        <a class="page-nav-link" href="#upload-section"><i class="fas fa-cloud-upload-alt" aria-hidden="true"></i> Upload</a>
+                        <a class="page-nav-link" href="contributors.html"><i class="fas fa-users" aria-hidden="true"></i> Contributors</a>
+                        <a class="page-nav-link" href="tools.html"><i class="fas fa-tools" aria-hidden="true"></i> Tools</a>
+                        <a class="page-nav-link" href="links.html"><i class="fas fa-link" aria-hidden="true"></i> Links</a>
+                        <a class="page-nav-link" href="download.html"><i class="fas fa-download" aria-hidden="true"></i> Download App</a>
+                        <a class="page-nav-link page-nav-support" href="https://www.sygil.app/dsmnrupyq/support" target="_blank" rel="noopener noreferrer" aria-label="Support or donate voluntarily via Sygil (opens in a new tab)"><i class="fas fa-mug-hot" aria-hidden="true"></i> Support (Voluntary)</a>
+                    </nav>
+                </div>
                 <div class="homepage-search-panel">
                     <!-- Search Box -->
                     <div class="search-box">
@@ -224,9 +234,14 @@
     <main id="main-content" tabindex="-1" class="container mt-4">
 
                 <section class="content-section" id="pyqs-section">
-                    <div class="section-header">
-                        <h2><i class="fas fa-file-alt"></i> Previous Year Question Papers</h2>
-                        <p class="section-description">DSMNRU PYQs only — preview, download, and request missing papers.</p>
+                    <div class="section-header section-header-with-action">
+                        <div>
+                            <h2><i class="fas fa-file-alt" aria-hidden="true"></i> Previous Year Question Papers</h2>
+                            <p class="section-description">DSMNRU PYQs only — preview, download, and request missing papers.</p>
+                        </div>
+                        <button type="button" id="refreshPyqsBtn" class="btn-cache-refresh" onclick="window.refreshArchiveCache && window.refreshArchiveCache(this)" aria-label="Refresh cached question papers list" title="Fetch latest papers">
+                            <i class="fas fa-rotate-right" aria-hidden="true"></i> <span>Refresh</span>
+                        </button>
                     </div>
 <div class="pyq-container">
     <ul class="pyq-list" id="pyqList">
@@ -775,47 +790,56 @@
         </div>
     </div>
 
-    <!-- Email Verification Modal -->
-    <div class="modal fade" id="emailVerificationModal" tabindex="-1" aria-labelledby="emailVerificationModalLabel" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+    <!-- Email Verification Modal (dismissible — browsing/searching PYQs stays free) -->
+    <div class="modal fade" id="emailVerificationModal" tabindex="-1" aria-labelledby="emailVerificationModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header bg-warning">
-                    <h5 class="modal-title" id="emailVerificationModalLabel">
-                        <i class="fas fa-envelope"></i> Verify Your Email
+                    <h5 class="modal-title" id="emailVerificationModalLabel" style="color: #0f172a;">
+                        <i class="fas fa-envelope" aria-hidden="true"></i> Verify Your Email
                     </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" data-action="dismiss-verification" onclick="dismissEmailVerificationPrompt(event)" aria-label="Close and continue browsing"></button>
                 </div>
                 <div class="modal-body">
                     <div class="text-center mb-4">
                         <div style="font-size: 3rem; color: #ffc107; margin-bottom: 1rem;">
-                            <i class="fas fa-exclamation-circle"></i>
+                            <i class="fas fa-envelope-open-text" aria-hidden="true"></i>
                         </div>
-                        <h6 class="mb-2">Email Verification Required</h6>
-                        <p class="text-muted mb-3">
+                        <h6 class="mb-2">Verify Email for Account Features</h6>
+                        <p class="text-muted mb-2">
                             We've sent a verification email to <strong id="verificationEmail"></strong>
+                        </p>
+                        <p class="small text-muted mb-0">
+                            Verification is only needed for saving profile details, linking contributor rewards, or posting comments. You can dismiss this window to browse, search, and download PYQs free.
                         </p>
                     </div>
                     <div class="alert alert-info">
                         <p class="mb-0">
-                            <i class="fas fa-info-circle"></i> 
+                            <i class="fas fa-info-circle" aria-hidden="true"></i>
                             <strong>Next Steps:</strong>
                         </p>
                         <ol class="mb-0 mt-2" style="padding-left: 1.5rem;">
                             <li>Check your email inbox (and spam folder)</li>
                             <li>Click the verification link in the email</li>
-                            <li>Return here and click "Verified"</li>
+                            <li>Return here and click "I Verified"</li>
                         </ol>
                     </div>
                 </div>
-                <div class="modal-footer gap-2">
-                    <button type="button" class="btn btn-outline-danger btn-sm" onclick="logoutAndChangeEmail()">
-                        <i class="fas fa-sign-out-alt"></i> Use Different Email
+                <div class="modal-footer flex-wrap justify-content-between gap-2">
+                    <button type="button" class="btn btn-link btn-sm text-decoration-none" data-bs-dismiss="modal" data-action="dismiss-verification" onclick="dismissEmailVerificationPrompt(event)">
+                        Continue browsing free
                     </button>
-                    <button type="button" class="btn btn-outline-secondary" id="resendVerificationBtn" onclick="resendVerificationEmail()">
-                        <i class="fas fa-redo"></i> Resend
-                    </button>
-                    <button type="button" class="btn btn-primary" onclick="checkEmailVerification()">
-                        <i class="fas fa-check-circle"></i> Verified
-                    </button>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-outline-danger btn-sm" id="useDifferentEmailBtn" data-action="use-different-email" onclick="logoutAndChangeEmail(event)">
+                            <i class="fas fa-sign-out-alt" aria-hidden="true"></i> Use different email
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="resendVerificationBtn" data-action="resend-verification" onclick="resendVerificationEmail(event)">
+                            <i class="fas fa-redo" aria-hidden="true"></i> Resend
+                        </button>
+                        <button type="button" class="btn btn-primary btn-sm" data-action="check-verification" onclick="checkEmailVerification(event)">
+                            <i class="fas fa-check-circle" aria-hidden="true"></i> I Verified
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -992,5 +1016,6 @@
     <script defer src="points.js"></script>
     <script defer src="/document-types.js"></script>
     <script defer src="script.js?v=documents-1"></script>
+    <script defer src="/support-popup.js"></script>
 </body>
 </html>

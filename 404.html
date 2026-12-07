@@ -6,6 +6,11 @@
   <meta name="robots" content="noindex,follow">
   <title>Page not found | DSMNRU PYQ Archive</title>
   <link rel="icon" href="/img/icon-192.png" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
   <style>
     body{margin:0;min-height:100vh;display:flex;flex-direction:column;justify-content:space-between;align-items:center;background:#0f172a;color:#f8fafc;font:16px/1.6 system-ui,-apple-system,sans-serif}
     .card{max-width:40rem;padding:3rem 1.5rem 2rem;text-align:center;margin:auto}
@@ -35,8 +40,10 @@
       <a href="/privacy.html#grievance">Grievance / Takedown</a>
       <a href="/download.html">Download App</a>
       <a href="https://www.sygil.app/dsmnrupyq/support" target="_blank" rel="noopener noreferrer">Support (Sygil)</a>
-      <a href="/?privacy-settings=1">Privacy &amp; Cookie Settings</a>
+      <button type="button" class="footer-link-btn" data-open-consent>Privacy &amp; Cookie Settings</button>
     </nav>
   </footer>
+  <script defer src="/consent.js"></script>
+  <script defer src="/support-popup.js"></script>
 </body>
 </html>

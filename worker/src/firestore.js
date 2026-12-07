@@ -434,9 +434,11 @@ export async function setDocument(collectionId, docId, data) {
 }
 
 /**
- * Create a new document in a Firestore collection with an auto-generated ID.
+ * Create a new document in a Firestore collection. When `docId` is provided,
+ * Firestore uses that deterministic ID and rejects concurrent duplicates with
+ * HTTP 409 (surfaced on `error.status === 409`).
  */
-export async function createDocument(collectionId, data) {
+export async function createDocument(collectionId, data, docId = '') {
   const token = await getAccessToken();
   const projectId = getProjectId();
 
@@ -446,7 +448,8 @@ export async function createDocument(collectionId, data) {
     fields[key] = toFieldValue(value);
   }
 
-  const url = `${FIRESTORE_BASE}/projects/${projectId}/databases/(default)/documents/${collectionId}`;
+  const baseUrl = `${FIRESTORE_BASE}/projects/${projectId}/databases/(default)/documents/${collectionId}`;
+  const url = docId ? `${baseUrl}?documentId=${encodeURIComponent(docId)}` : baseUrl;
 
   const response = await fetch(url, {
     method: 'POST',
@@ -460,7 +463,9 @@ export async function createDocument(collectionId, data) {
   if (!response.ok) {
     if (response.status === 401) clearTokenCache();
     const errText = await response.text();
-    throw new Error(`Firestore create failed: ${response.status} ${errText}`);
+    const err = new Error(`Firestore create failed: ${response.status} ${errText}`);
+    err.status = response.status;
+    throw err;
   }
 
   const doc = await response.json();

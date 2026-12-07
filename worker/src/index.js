@@ -1,4 +1,9 @@
-import { readDocumentType, validateDocumentType } from './document-types.js';
+import {
+  DOCUMENT_TYPES,
+  documentTypeLabel,
+  readDocumentType,
+  validateDocumentType,
+} from './document-types.js';
 /**
  * DSMNRU PYQ Archive — Cloudflare Worker API
  *
@@ -59,9 +64,13 @@ import {
   deleteFirebaseAuthUser,
 } from './firestore.js';
 import {
-  KV_KEYS, getFromKV, setKV, getInvalidationTimestamp,
+  KV_KEYS, getFromKV, setKV, deleteKV, getInvalidationTimestamp,
+  getCacheKey, getFromEdgeCache, setEdgeCache, purgeEdgeCache,
+  setCacheHeaders, singleFlight, recordBatchedView,
   invalidateAll,
+  EDGE_CACHE_CONTROL,
   VERY_LONG_KV_TTL,
+  VIEW_FLUSH_THRESHOLD,
 } from './cache.js';
 import {
   getSearchIndex, searchIndex,
@@ -79,6 +88,7 @@ import {
   validateUploadFile, validateUploadMetadata,
   validatePublicReportPayload,
   sanitizePublicPyq, sanitizePublicContributor,
+  parseContributorIdentity, validateAutoRegisterContributorPayload,
   normalizeRewardEmail, rewardAccountKey,
 } from './validation.js';
 import {
@@ -202,6 +212,102 @@ async function verifyFirebaseAdminToken(request) {
   return payload;
 }
 
+// ─── Bot & Scraper Shield + Edge Cache Helper ────────────────────
+
+const BLOCKED_SCANNER_UA_RE = /\b(sqlmap|nikto|masscan|zgrab|nmap|acunetix|wpscan|dirbuster|gobuster|nuclei|nessus|openvas|hydra)\b/i;
+const THROTTLED_BOT_UA_RE = /\b(ahrefsbot|semrushbot|mj12bot|dotbot|petalbot|bytespider|gptbot|ccbot|claudebot|amazonbot|dataforseobot|scrapy|httrack|webcopier|phantomjs|headlesschrome|mj12|blexbot|sogou|yandexbot)\b/i;
+
+function classifyApiBot(request) {
+  const ua = request.headers.get('User-Agent') || '';
+  if (!ua) return 'normal';
+  if (BLOCKED_SCANNER_UA_RE.test(ua)) return 'scanner';
+  if (THROTTLED_BOT_UA_RE.test(ua)) return 'scraper';
+  return 'normal';
+}
+
+function scheduleEdgePut(ctx, request, response) {
+  const promise = setEdgeCache(request, response);
+  if (ctx && typeof ctx.waitUntil === 'function') {
+    ctx.waitUntil(promise);
+    return null;
+  }
+  return promise;
+}
+
+/**
+ * Check Cloudflare's Edge Cache (`caches.default`) BEFORE touching Workers KV.
+ *  - Cache HIT  -> returns immediately with `X-Cache: HIT` (0 KV ops).
+ *  - Cache MISS -> coalesces concurrent misses with `singleFlight()`, adds
+ *                  `Cache-Control: public, max-age=300, s-maxage=1800, stale-while-revalidate=3600`
+ *                  and `X-Cache: MISS`, and stores HTTP 200 responses via `ctx.waitUntil`.
+ */
+async function withEdgeCache(request, ctx, producer, { botClass = 'normal', ip = 'unknown' } = {}) {
+  const cached = await getFromEdgeCache(request);
+  if (cached) {
+    return cached;
+  }
+
+  // Aggressive scrapers / AI crawlers hitting uncached /api/* permutations get
+  // a strict isolate-local cap (0 KV writes) so they cannot exhaust KV reads.
+  if (botClass === 'scraper') {
+    const botCheck = await checkRateLimit(ip, 'bot');
+    if (!botCheck.allowed) {
+      return new Response(JSON.stringify({
+        error: 'Too many automated API requests. Please slow down.',
+        retryAfter: 300,
+      }), {
+        status: 429,
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-store',
+          'Retry-After': '300',
+          'X-Cache': 'BYPASS',
+          ...SECURITY_HEADERS,
+        },
+      });
+    }
+  }
+
+  const cacheKeyUrl = getCacheKey(request).url;
+  const serialized = await singleFlight(`edge:${cacheKeyUrl}`, async () => {
+    const raw = await producer();
+    const body = await raw.text();
+    const headers = Array.from(raw.headers.entries());
+    const response = new Response(body, {
+      status: raw.status,
+      statusText: raw.statusText,
+      headers,
+    });
+    if (response.status === 200) {
+      const decorated = setCacheHeaders(response, { cacheStatus: 'MISS' });
+      const pendingPut = scheduleEdgePut(ctx, request, decorated);
+      if (pendingPut) await pendingPut;
+      return {
+        body,
+        status: decorated.status,
+        statusText: decorated.statusText,
+        headers: Array.from(decorated.headers.entries()),
+      };
+    }
+    return {
+      body,
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    };
+  });
+
+  return new Response(serialized.body, {
+    status: serialized.status,
+    statusText: serialized.statusText,
+    headers: serialized.headers,
+  });
+}
+
+// Track whether `KV_KEYS.PENDING_INDEX` has been populated in this isolate so
+// anonymous upload floods don't burn unnecessary KV deletes when cold.
+let pendingIndexKnownWarm = false;
+
 // ─── Request Handler ─────────────────────────────────────────────
 
 async function handleRequest(request, ctx) {
@@ -221,7 +327,7 @@ async function handleRequest(request, ctx) {
   // Do not run these crawl routes through the KV rate limiter: Netlify's
   // external rewrite does not reliably preserve an individual crawler IP, and
   // a limiter write per rendered page would be needless KV traffic. These
-  // routes expose only public index metadata and remain KV-first.
+  // routes expose only public index metadata and are served edge-first.
   if (method === 'GET' && path === '/sitemap.xml') {
     try {
       return await handleSitemap(ctx);
@@ -233,11 +339,20 @@ async function handleRequest(request, ctx) {
 
   if (method === 'GET' && path.startsWith('/pyq/')) {
     try {
-      return await handlePyqPage(path, ctx);
+      return await withEdgeCache(request, ctx, () => handlePyqPage(path, ctx));
     } catch (err) {
       console.error(`Error handling SEO page ${path}:`, err.message);
       return renderPyqUnavailablePage();
     }
+  }
+
+  // Bot & vulnerability-scanner shield on /api/* (0 KV ops).
+  const botClass = classifyApiBot(request);
+  if (botClass === 'scanner') {
+    return withCors(request, jsonResponse({ error: 'Forbidden' }, 403));
+  }
+  if (botClass === 'scraper' && method !== 'GET') {
+    return withCors(request, jsonResponse({ error: 'Forbidden' }, 403));
   }
 
   // Writable API routes: admin actions, email notifications, public upload &
@@ -245,7 +360,10 @@ async function handleRequest(request, ctx) {
   // authenticated DPDP Act user erasure (`POST` / `DELETE /api/user/delete`).
   const POST_ROUTES = new Set([
     '/api/invalidate',
+    '/api/admin/cache/purge',
     '/api/notify',
+    '/api/contributors/auto-register',
+    '/api/pyqs/view',
     '/api/email/submission-received',
     '/api/email/approved',
     '/api/email/rejected',
@@ -280,24 +398,35 @@ async function handleRequest(request, ctx) {
   }
 
 
-  // Route
+  // Route (public GET endpoints are wrapped in `caches.default` BEFORE KV).
+  const cacheOpts = { botClass, ip };
   let response;
   try {
     if (path === '/api/pyqs' && method === 'GET') {
-      response = await handlePyqsList(url, ctx);
+      response = await withEdgeCache(request, ctx, () => handlePyqsList(url, ctx), cacheOpts);
     } else if (path === '/api/pyqs/search' && method === 'GET') {
-      response = await handlePyqsSearch(url, ctx);
+      response = await withEdgeCache(request, ctx, () => handlePyqsSearch(url, ctx), cacheOpts);
+    } else if (path === '/api/pyqs/view' && method === 'POST') {
+      response = await handlePyqBatchedView(request);
     } else if (path.match(/^\/api\/pyqs\/([^\/]+)$/) && method === 'GET') {
       const id = decodeURIComponent(path.match(/^\/api\/pyqs\/([^\/]+)$/)[1]);
-      response = await handlePyqsSingle(id);
+      response = await withEdgeCache(request, ctx, () => handlePyqsSingle(id), cacheOpts);
     } else if (path === '/api/contributors' && method === 'GET') {
-      response = await handleContributors();
+      response = await withEdgeCache(request, ctx, () => handleContributors(), cacheOpts);
+    } else if (path === '/api/contributors/auto-register' && method === 'POST') {
+      response = await handleAutoRegisterContributor(request);
+    } else if (path === '/api/document-types' && method === 'GET') {
+      response = await withEdgeCache(request, ctx, () => handleDocumentTypes(), cacheOpts);
     } else if (path === '/api/courses' && method === 'GET') {
-      response = await handleCourses();
+      response = await withEdgeCache(request, ctx, () => handleCourses(), cacheOpts);
     } else if (path === '/api/homepage' && method === 'GET') {
-      response = await handleHomepage(ctx);
+      response = await withEdgeCache(request, ctx, () => handleHomepage(ctx), cacheOpts);
     } else if (path === '/api/stats' && method === 'GET') {
-      response = await handleStats(ctx);
+      response = await withEdgeCache(request, ctx, () => handleStats(ctx), cacheOpts);
+    } else if (path === '/api/admin/pending' && method === 'GET') {
+      response = await handleAdminPendingIndex(request);
+    } else if (path === '/api/admin/cache/purge' && method === 'POST') {
+      response = await handleAdminCachePurge(request);
     } else if (path === '/api/user/export' && method === 'GET') {
       response = await handleUserExport(request);
     } else if (path === '/api/user/delete' && (method === 'POST' || method === 'DELETE')) {
@@ -324,7 +453,8 @@ async function handleRequest(request, ctx) {
     response = jsonResponse({ error: 'Internal server error', message: err.message }, 500);
   }
 
-  // Wrap with CORS headers
+  // Wrap with CORS headers (applied after edge cache lookup so one cached
+  // entry safely serves every allowed Origin).
   response = withCors(request, response);
 
 
@@ -342,15 +472,17 @@ async function handleRequest(request, ctx) {
  * `runBackgroundRebuild`) and across isolates (KV lock in cache.js).
  */
 async function ensureFreshIndex(ctx) {
-  const result = await getSearchIndex();
-  // An older index without explicit public state fails closed on public
-  // responses while the usual background schema rebuild classifies records.
-  assignCanonicalSlugs(result.index);
-  if (result.needsBackgroundRebuild && ctx && typeof ctx.waitUntil === 'function') {
-    ctx.waitUntil(runBackgroundRebuild());
-  }
-  const items = result.index.items.filter(isPublicIndexItem);
-  return { ...result.index, items, count: items.length };
+  return singleFlight('kv:search_index', async () => {
+    const result = await getSearchIndex();
+    // An older index without explicit public state fails closed on public
+    // responses while the usual background schema rebuild classifies records.
+    assignCanonicalSlugs(result.index);
+    if (result.needsBackgroundRebuild && ctx && typeof ctx.waitUntil === 'function') {
+      ctx.waitUntil(runBackgroundRebuild());
+    }
+    const items = result.index.items.filter(isPublicIndexItem);
+    return { ...result.index, items, count: items.length };
+  });
 }
 
 // ─── Route Handlers ──────────────────────────────────────────────
@@ -362,10 +494,41 @@ async function handlePyqsList(url, ctx) {
   const { page, limit } = parsePagination(url.searchParams);
   const sort = validateSort(url.searchParams.get('sort'));
   const filters = validateFilters(url.searchParams);
+  const wantAll = url.searchParams.get('all') === '1' || url.searchParams.get('all') === 'true';
 
   const index = await ensureFreshIndex(ctx);
   if (!index || !index.items || index.items.length === 0) {
-    return jsonResponse({ items: [], total: 0, page, limit, totalPages: 0 }, 200);
+    return jsonResponse({
+      items: [],
+      total: 0,
+      page: 1,
+      limit: wantAll ? 0 : limit,
+      totalPages: 0,
+      complete: true,
+    }, 200);
+  }
+
+  if (wantAll) {
+    const allResult = searchIndex(index, {
+      type,
+      query: '',
+      course: filters.course,
+      semester: filters.semester,
+      session: filters.session,
+      year: filters.year,
+      sort,
+      page: 1,
+      limit: Math.max(1, index.items.length),
+    });
+    const mapped = mapIndexItems(allResult.items);
+    return jsonResponse({
+      items: mapped,
+      total: allResult.total,
+      page: 1,
+      limit: mapped.length,
+      totalPages: 1,
+      complete: true,
+    }, 200);
   }
 
   const result = searchIndex(index, {
@@ -380,12 +543,14 @@ async function handlePyqsList(url, ctx) {
     limit,
   });
 
+  const mapped = mapIndexItems(result.items);
   return jsonResponse({
-    items: mapIndexItems(result.items),
+    items: mapped,
     total: result.total,
     page: result.page,
     limit: result.limit,
     totalPages: result.totalPages,
+    complete: result.page === 1 && mapped.length >= result.total,
   }, 200);
 }
 
@@ -454,27 +619,31 @@ function unpackPyqItemCache(value) {
  * from being SSR-rendered as public after it was made private.
  */
 async function getPyqItem(id) {
-  const kvKey = KV_KEYS.PYQ_ITEM(id);
-  const cached = unpackPyqItemCache(await getFromKV(kvKey));
-  if (cached.document) {
-    const invalidatedAt = await getInvalidationTimestamp();
-    if (!invalidatedAt || cached.cachedAt > invalidatedAt) {
-      console.log(`KV cache HIT for item: ${id}`);
-      return cached.document;
+  return singleFlight(`kv:item:${id}`, async () => {
+    const kvKey = KV_KEYS.PYQ_ITEM(id);
+    const cached = unpackPyqItemCache(await getFromKV(kvKey));
+    if (cached.document) {
+      const invalidatedAt = await getInvalidationTimestamp();
+      if (!invalidatedAt || cached.cachedAt > invalidatedAt) {
+        console.log(`KV cache HIT for item: ${id}`);
+        return cached.document;
+      }
+      console.log(`KV cache STALE after invalidation for item: ${id}`);
     }
-    console.log(`KV cache STALE after invalidation for item: ${id}`);
-  }
 
-  console.log(`KV cache MISS for item: ${id} — fetching from Firestore`);
-  const doc = await getDocument('pyqs', id);
-  if (!doc) return null;
+    console.log(`KV cache MISS for item: ${id} — fetching from Firestore`);
+    const doc = await getDocument('pyqs', id);
+    if (!doc) return null;
 
-  await setKV(kvKey, {
-    _pyqItemCacheVersion: PYQ_ITEM_CACHE_VERSION,
-    cachedAt: Date.now(),
-    document: doc,
-  }, 3600);
-  return doc;
+    // 24-hour TTL (revalidated immediately on admin invalidation via invalidatedAt)
+    // eliminates repeated hourly KV PUTs across crawled papers.
+    await setKV(kvKey, {
+      _pyqItemCacheVersion: PYQ_ITEM_CACHE_VERSION,
+      cachedAt: Date.now(),
+      document: doc,
+    }, VERY_LONG_KV_TTL);
+    return doc;
+  });
 }
 
 /**
@@ -596,24 +765,289 @@ async function handleSitemap(ctx) {
 }
 
 async function handleContributors() {
-  const cached = await getFromKV(KV_KEYS.CONTRIBUTORS);
-  if (cached && cached.items) {
-    console.log(`KV cache HIT for contributors: ${cached.items.length} items`);
-    // Sanitize even cached records so raw emails/phones are never exposed.
-    return jsonResponse(cached.items.map(sanitizePublicContributor).filter(Boolean), 200);
-  }
+  const items = await singleFlight('kv:contributors', async () => {
+    const cached = await getFromKV(KV_KEYS.CONTRIBUTORS);
+    if (cached && Array.isArray(cached.items)) {
+      console.log(`KV cache HIT for contributors: ${cached.items.length} items`);
+      // Sanitize even cached records so raw emails/phones are never exposed.
+      return cached.items.map(sanitizePublicContributor).filter(Boolean);
+    }
 
-  console.log('KV cache MISS for contributors — fetching from Firestore');
-  const docs = await getAllDocuments('contributors', {
-    orderBy: [{ field: 'name', direction: 'ASCENDING' }],
-    pageSize: 300,
+    console.log('KV cache MISS for contributors — fetching from Firestore');
+    const docs = await getAllDocuments('contributors', {
+      orderBy: [{ field: 'name', direction: 'ASCENDING' }],
+      pageSize: 300,
+    });
+
+    const sanitized = docs.map(sanitizePublicContributor).filter(Boolean);
+    // 24-hour TTL in one consolidated key (explicitly purged on admin writes).
+    await setKV(KV_KEYS.CONTRIBUTORS, { items: sanitized, _cachedAt: Date.now() }, VERY_LONG_KV_TTL);
+    return sanitized;
   });
 
-  const items = docs.map(sanitizePublicContributor).filter(Boolean);
-
-  await setKV(KV_KEYS.CONTRIBUTORS, { items, _cachedAt: Date.now() }, 3600);
-
   return jsonResponse(items, 200);
+}
+
+/**
+ * GET /api/document-types — compile-time constant catalog.
+ * Zero KV reads, zero KV writes, cached at Cloudflare's edge (`caches.default`).
+ */
+async function handleDocumentTypes() {
+  const items = DOCUMENT_TYPES.map((value) => ({
+    value,
+    label: documentTypeLabel(value),
+  }));
+  return jsonResponse({ items }, 200);
+}
+
+/**
+ * POST /api/pyqs/view — batched, in-memory view counter (0 KV writes on clicks).
+ * Normal browsing buffers counts in isolate memory and only flushes once a paper
+ * reaches `VIEW_FLUSH_THRESHOLD` (25 views), protecting the 1,000 KV writes/day limit.
+ */
+async function handlePyqBatchedView(request) {
+  const body = await parseJSONBody(request);
+  const id = body && typeof body.id === 'string' ? body.id.trim() : '';
+  if (!isValidDocId(id)) {
+    return jsonResponse({ error: 'Invalid document ID' }, 400);
+  }
+  const result = await recordBatchedView(id, { flushThreshold: VIEW_FLUSH_THRESHOLD });
+  return jsonResponse({
+    status: 'ok',
+    id,
+    buffered: result.buffered,
+    flushed: result.flushed,
+    kvWrites: 0,
+  }, 202, { 'Cache-Control': 'no-store' });
+}
+
+/**
+ * GET /api/admin/pending — admin-only consolidated pending-uploads index.
+ * Serves all pending submissions from a single KV JSON array key (`pyq:pending:index`)
+ * so admin dashboard loads cost 1 KV read instead of scanning dozens of keys.
+ */
+async function handleAdminPendingIndex(request) {
+  const admin = await verifyFirebaseAdminToken(request);
+  if (!admin) {
+    return jsonResponse({ error: 'Unauthorized' }, 401);
+  }
+
+  const bypass = new URL(request.url).searchParams.get('refresh') === '1';
+  const payload = await singleFlight('kv:pending_index', async () => {
+    if (!bypass) {
+      const cached = await getFromKV(KV_KEYS.PENDING_INDEX);
+      if (cached && Array.isArray(cached.items)) {
+        pendingIndexKnownWarm = true;
+        return { items: cached.items, total: cached.items.length, cachedAt: cached._cachedAt || 0, source: 'kv' };
+      }
+    }
+
+    const docs = await getAllDocuments('pendingUploads', { pageSize: 300 });
+    const cachedAt = Date.now();
+    await setKV(KV_KEYS.PENDING_INDEX, { items: docs, _cachedAt: cachedAt }, VERY_LONG_KV_TTL);
+    pendingIndexKnownWarm = true;
+    return { items: docs, total: docs.length, cachedAt, source: 'firestore' };
+  });
+
+  return jsonResponse(payload, 200, { 'Cache-Control': 'no-store' });
+}
+
+/**
+ * POST /api/admin/cache/purge — admin-only explicit Cloudflare Edge Cache purge
+ * (plus optional full KV invalidation) for immediate post-write freshness.
+ */
+async function handleAdminCachePurge(request) {
+  const admin = await verifyFirebaseAdminToken(request);
+  if (!admin) {
+    return jsonResponse({ error: 'Unauthorized' }, 401);
+  }
+
+  const limit = await enforceDistributedRateLimit(getClientIP(request), 'invalidate');
+  if (!limit.allowed) {
+    return rateLimitedResponse(limit);
+  }
+
+  const body = (await parseJSONBody(request)) || {};
+  const origin = new URL(request.url).origin;
+  const paths = Array.isArray(body.paths) ? body.paths.filter((p) => typeof p === 'string').slice(0, 50) : [];
+  const prefixes = Array.isArray(body.prefixes) ? body.prefixes.filter((p) => typeof p === 'string').slice(0, 20) : [];
+  const purgeAll = body.all !== false && paths.length === 0 && prefixes.length === 0;
+
+  if (purgeAll) {
+    await invalidateAll(origin);
+    pendingIndexKnownWarm = false;
+    return jsonResponse({ status: 'ok', scope: 'all', message: 'Edge and KV caches invalidated' }, 200);
+  }
+
+  const purged = await purgeEdgeCache({ origin, paths, prefixes, all: false });
+  if (paths.includes('/api/contributors')) {
+    await deleteKV(KV_KEYS.CONTRIBUTORS);
+  }
+  if (paths.includes('/api/admin/pending')) {
+    await deleteKV(KV_KEYS.PENDING_INDEX);
+    pendingIndexKnownWarm = false;
+  }
+  return jsonResponse({ status: 'ok', scope: 'targeted', purged }, 200);
+}
+
+/**
+ * POST /api/contributors/auto-register — Admin-only endpoint triggered strictly
+ * when a pending PYQ submission is APPROVED.
+ *
+ * - Normalizes `email` (`.trim().toLowerCase()`) server-side only for
+ *   deduplication and +10 points correlation; raw email is NEVER returned in
+ *   public or response payloads.
+ * - Preserves all existing / legacy contributor records untouched.
+ * - If a contributor with the same normalized `email` already exists:
+ *     * Does NOT create a duplicate entry.
+ *     * If the existing record has an empty `course` and the approved
+ *       submission carries a valid `course`, fills in the missing `course`
+ *       only; otherwise leaves the existing record untouched.
+ * - Invalidates only `KV_KEYS.CONTRIBUTORS` when a record is created or updated.
+ */
+async function handleAutoRegisterContributor(request) {
+  const admin = await verifyFirebaseAdminToken(request);
+  if (!admin) {
+    return jsonResponse({ error: 'Unauthorized' }, 401);
+  }
+
+  const limit = await enforceDistributedRateLimit(getClientIP(request), 'contributorregister');
+  if (!limit.allowed) {
+    return rateLimitedResponse(limit);
+  }
+
+  const parsedBody = await parseJSONBody(request);
+  if (!parsedBody) {
+    return jsonResponse({ error: 'Invalid JSON body.' }, 400);
+  }
+
+  const checked = validateAutoRegisterContributorPayload(parsedBody);
+  if (!checked.ok) {
+    return jsonResponse({ error: checked.error }, checked.status || 400);
+  }
+
+  const { email, name, course, avatar, role, points, submissionId } = checked.value;
+  const deterministicId = `contrib_${rewardAccountKey(email)}`;
+  const nowIso = new Date().toISOString();
+
+  // Helper to resolve an existing contributor document by normalized email
+  // (checks exact query match first, then deterministic doc ID).
+  async function findExistingByEmail() {
+    try {
+      const q = await runQuery('contributors', {
+        where: [{ field: 'email', op: 'EQUAL', value: email }],
+        limit: 1,
+      });
+      if (q && Array.isArray(q.documents) && q.documents.length > 0) {
+        return q.documents[0];
+      }
+    } catch (err) {
+      console.warn('Contributor email query fallback to doc lookup:', err && err.message);
+    }
+    const byId = await getDocument('contributors', deterministicId);
+    if (byId) return byId;
+    // Legacy case-insensitive fallback: only runs when approving a brand-new
+    // contributor so manually inserted mixed-case emails are never duplicated.
+    try {
+      const all = await getAllDocuments('contributors', { pageSize: 300 });
+      const legacyMatch = all.find((doc) => doc && doc.email && normalizeRewardEmail(doc.email) === email);
+      if (legacyMatch) return legacyMatch;
+    } catch (err) {
+      console.warn('Contributor legacy case-insensitive check skipped:', err && err.message);
+    }
+    return null;
+  }
+
+  async function handleExisting(existing) {
+    const existingParsed = parseContributorIdentity(existing.name || '', existing.course || '');
+    const missingCourse = !existingParsed.course;
+
+    if (missingCourse && course) {
+      await updateDocumentFields('contributors', existing.id, {
+        course,
+        updatedAt: nowIso,
+      });
+      await deleteKV(KV_KEYS.CONTRIBUTORS);
+      if (pendingIndexKnownWarm) {
+        await deleteKV(KV_KEYS.PENDING_INDEX);
+        pendingIndexKnownWarm = false;
+      }
+      await purgeEdgeCache({ origin: new URL(request.url).origin, paths: ['/api/contributors'] });
+      const updatedPublic = sanitizePublicContributor({ ...existing, course });
+      return jsonResponse({
+        status: 'ok',
+        action: 'updated_course',
+        duplicate: true,
+        courseFilled: true,
+        contributor: updatedPublic,
+        message: 'PYQ Approved (Contributor already exists — skipped duplicate)',
+      }, 200);
+    }
+
+    const existingPublic = sanitizePublicContributor(existing);
+    return jsonResponse({
+      status: 'ok',
+      action: 'skipped',
+      duplicate: true,
+      courseFilled: false,
+      contributor: existingPublic,
+      message: 'PYQ Approved (Contributor already exists — skipped duplicate)',
+    }, 200);
+  }
+
+  const existing = await findExistingByEmail();
+  if (existing) {
+    return handleExisting(existing);
+  }
+
+  const newDoc = {
+    name,
+    email, // Private backend-only deduplication key (stripped by sanitizePublicContributor)
+    course,
+    avatar,
+    role,
+    contributions: 1,
+    source: 'auto-approval',
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+  if (points !== undefined) {
+    newDoc.points = points;
+  }
+  if (submissionId) {
+    newDoc.lastSubmissionId = submissionId;
+  }
+
+  let created;
+  try {
+    created = await createDocument('contributors', newDoc, deterministicId);
+  } catch (err) {
+    // Handle concurrent approval race on the exact same normalized email.
+    if (err && err.status === 409) {
+      const raced = await getDocument('contributors', deterministicId);
+      if (raced) {
+        return handleExisting(raced);
+      }
+    }
+    throw err;
+  }
+
+  await deleteKV(KV_KEYS.CONTRIBUTORS);
+  if (pendingIndexKnownWarm) {
+    await deleteKV(KV_KEYS.PENDING_INDEX);
+    pendingIndexKnownWarm = false;
+  }
+  await purgeEdgeCache({ origin: new URL(request.url).origin, paths: ['/api/contributors'] });
+
+  const publicContributor = sanitizePublicContributor(created || { id: deterministicId, ...newDoc });
+  return jsonResponse({
+    status: 'ok',
+    action: 'added',
+    duplicate: false,
+    courseFilled: false,
+    contributor: publicContributor,
+    message: `PYQ Approved & Contributor added (${publicContributor.formattedName})`,
+  }, 201);
 }
 
 async function handleCourses() {
@@ -644,12 +1078,9 @@ async function handleCourses() {
  * `/api/contributors` are called.
  */
 async function handleHomepage(ctx) {
-  const cached = await getFromKV(KV_KEYS.HOMEPAGE);
-  if (cached && cached.recent) {
-    console.log('KV cache HIT for homepage');
-    return jsonResponse(cached, 200);
-  }
-
+  // Derived in <1 ms straight from the single consolidated SEARCH_INDEX key
+  // and cached at the Cloudflare edge (`caches.default`, 30 min TTL).
+  // Deliberately performs ZERO extra KV reads/writes (eliminates ~288 PUTs/day).
   const index = await ensureFreshIndex(ctx);
   if (!index || !index.items) {
     return jsonResponse({ recent: [], trending: [], courseCounts: [], stats: {} }, 200);
@@ -667,29 +1098,24 @@ async function handleHomepage(ctx) {
       totalPyqs: index.count || 0,
       totalCourses: courseCounts.length,
     },
-    _cachedAt: Date.now(),
+    _cachedAt: index._cachedAt || Date.now(),
   };
-
-  await setKV(KV_KEYS.HOMEPAGE, homepageData, 300);
 
   return jsonResponse(homepageData, 200);
 }
 
 async function handleStats(ctx) {
-  const cached = await getFromKV(KV_KEYS.STATS);
-  if (cached && cached.totalPyqs !== undefined) {
-    return jsonResponse(cached, 200);
-  }
-
+  // Derived in <1 ms straight from the single consolidated SEARCH_INDEX key
+  // and cached at the Cloudflare edge (`caches.default`, 30 min TTL).
+  // Deliberately performs ZERO extra KV reads/writes (eliminates ~144 PUTs/day).
   const index = await ensureFreshIndex(ctx);
   if (index && index.items) {
     const courseCounts = getCourseCounts(index);
     const stats = {
       totalPyqs: index.count || 0,
       totalCourses: courseCounts.length,
-      _cachedAt: Date.now(),
+      _cachedAt: index._cachedAt || Date.now(),
     };
-    await setKV(KV_KEYS.STATS, stats, 600);
     return jsonResponse(stats, 200);
   }
 
@@ -711,7 +1137,8 @@ async function handleInvalidate(request) {
     return rateLimitedResponse(limit);
   }
 
-  await invalidateAll();
+  await invalidateAll(new URL(request.url).origin);
+  pendingIndexKnownWarm = false;
 
   return jsonResponse({
     status: 'ok',
@@ -1212,6 +1639,11 @@ async function handlePublicUpload(request) {
       consentTimestamp: nowIso,
     });
 
+    if (pendingIndexKnownWarm) {
+      await deleteKV(KV_KEYS.PENDING_INDEX);
+      pendingIndexKnownWarm = false;
+    }
+
     return jsonResponse({
       status: 'ok',
       submissionId: created ? created.id : '',
@@ -1427,10 +1859,7 @@ function htmlResponse(html, status = 200) {
     status,
     headers: {
       'Content-Type': 'text/html; charset=UTF-8',
-      // The index and item KV caches already protect Firestore. Avoid a
-      // separate response-edge cache so admin invalidations take effect as
-      // soon as the index rebuild completes.
-      'Cache-Control': 'public, max-age=0, must-revalidate',
+      'Cache-Control': status === 200 ? EDGE_CACHE_CONTROL : 'no-store',
       'X-Robots-Tag': 'index, follow',
       ...SECURITY_HEADERS,
     },

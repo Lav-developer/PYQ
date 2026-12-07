@@ -1837,6 +1837,278 @@ function notifyReviewStatusEmail(kind, submission, extra) {
     }
 }
 
+function showAdminToast(message, variant) {
+    const type = variant || 'success';
+    const text = String(message || '').trim();
+    if (!text) return;
+    try {
+        let container = document.getElementById('adminToastContainer');
+        if (!container && document.body) {
+            container = document.createElement('div');
+            container.id = 'adminToastContainer';
+            container.className = 'admin-toast-container';
+            container.setAttribute('role', 'status');
+            container.setAttribute('aria-live', 'polite');
+            container.setAttribute('aria-atomic', 'true');
+            document.body.appendChild(container);
+        }
+        if (!container) return;
+        const iconMap = {
+            success: 'fa-check-circle text-success',
+            info: 'fa-info-circle text-info',
+            warning: 'fa-exclamation-triangle text-warning',
+            danger: 'fa-times-circle text-danger'
+        };
+        const toast = document.createElement('div');
+        toast.className = 'admin-toast toast-' + type;
+        toast.setAttribute('data-toast-variant', type);
+        const icon = document.createElement('i');
+        icon.className = 'fas ' + (iconMap[type] || iconMap.success) + ' mt-1';
+        icon.setAttribute('aria-hidden', 'true');
+        const body = document.createElement('div');
+        body.className = 'admin-toast-message';
+        body.textContent = text;
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'admin-toast-close';
+        closeBtn.setAttribute('aria-label', 'Dismiss notification');
+        closeBtn.textContent = '×';
+        closeBtn.addEventListener('click', () => {
+            try { toast.remove(); } catch (e) {}
+        });
+        toast.appendChild(icon);
+        toast.appendChild(body);
+        toast.appendChild(closeBtn);
+        container.appendChild(toast);
+        setTimeout(() => {
+            try { toast.remove(); } catch (e) {}
+        }, 7000);
+    } catch (e) {
+        // Never break admin actions if DOM toast fails
+    }
+}
+
+function parseContributorDisplay(rawName, rawCourse) {
+    if (window.DSMNRUPoints && typeof window.DSMNRUPoints.parseContributorIdentity === 'function') {
+        return window.DSMNRUPoints.parseContributorIdentity(rawName, rawCourse);
+    }
+    let base = String(rawName || '').replace(/\s+/g, ' ').trim();
+    let embedded = '';
+    const match = base.match(/^(.*?)\s*\{([^}]*)\}\s*$/);
+    if (match && match[1].trim()) {
+        base = match[1].trim();
+        embedded = match[2].trim();
+    }
+    if (base && /[^\s@]+@[^\s@]+\.[^\s@]+/.test(base)) {
+        base = base.split('@')[0].trim();
+    }
+    const cleanName = base || 'Student Contributor';
+    const rawC = String(rawCourse || embedded || '').replace(/[{}]/g, ' ').replace(/\s+/g, ' ').trim();
+    const cleanCourse = (rawC && !/[^\s@]+@[^\s@]+\.[^\s@]+/.test(rawC)) ? rawC.slice(0, 60) : '';
+    return {
+        name: cleanName,
+        course: cleanCourse,
+        formattedName: cleanCourse ? (cleanName + ' {' + cleanCourse + '}') : cleanName
+    };
+}
+
+function extractSubmissionCourseForContributor(submission) {
+    if (window.DSMNRUPoints && typeof window.DSMNRUPoints.extractSubmissionCourse === 'function') {
+        return window.DSMNRUPoints.extractSubmissionCourse(submission);
+    }
+    if (!submission || typeof submission !== 'object') return '';
+    const direct = String(submission.course || '').replace(/[{}]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (direct) return direct.slice(0, 60);
+    const fallback = String(submission.studentCourse || '').replace(/[{}]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (fallback && fallback.toLowerCase() !== 'general') return fallback.slice(0, 60);
+    return '';
+}
+
+/**
+ * Deduplicate & auto-register a contributor ONLY when a pending submission is
+ * approved. Tries the authenticated Cloudflare Worker endpoint first
+ * (`POST /api/contributors/auto-register`), falling back to an identical
+ * email-deduplicated Firestore write if the Worker endpoint is unreachable.
+ *
+ * Legacy contributor documents are NEVER overwritten or deleted.
+ */
+async function registerContributorOnApproval(submission, pointsBalance) {
+    const email = submissionEmailOf(submission);
+    if (!email) {
+        return { ok: false, action: 'error', error: 'missing_email' };
+    }
+
+    const course = extractSubmissionCourseForContributor(submission);
+    const rawName = String((submission && (submission.studentName || submission.name)) || '').trim();
+    const parsed = parseContributorDisplay(rawName || email, course);
+    const name = parsed.name.slice(0, 100);
+    const cleanCourse = parsed.course;
+    const formattedName = parsed.formattedName;
+    const avatar = getContributorInitials(name);
+    const docType = String((submission && submission.documentType) || '').trim().toLowerCase();
+    const role = docType === 'syllabus' ? 'Syllabus Provider' : 'PYQs Provider';
+    const accountKey = window.DSMNRUPoints
+        ? window.DSMNRUPoints.rewardAccountKey(email)
+        : email.replace(/[^a-z0-9]/g, '_');
+    const deterministicId = 'contrib_' + accountKey;
+    const safePoints = Number.isFinite(Number(pointsBalance)) && Number(pointsBalance) >= 0
+        ? Math.floor(Number(pointsBalance))
+        : undefined;
+
+    // 1. Primary path: Cloudflare Worker backend endpoint (handles email
+    //    deduplication, legacy preservation, safe missing-course fill, and KV bust).
+    try {
+        if (auth && auth.currentUser && typeof auth.currentUser.getIdToken === 'function' && typeof fetch === 'function') {
+            const idToken = await auth.currentUser.getIdToken(true);
+            const resp = await fetch(API_BASE_URL + '/contributors/auto-register', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer ' + idToken
+                },
+                body: JSON.stringify({
+                    name: name,
+                    email: email,
+                    course: cleanCourse,
+                    role: role,
+                    points: safePoints,
+                    submissionId: String((submission && submission.id) || '')
+                })
+            });
+            if (resp && resp.ok) {
+                const payload = await resp.json().catch(() => null);
+                if (payload && payload.status === 'ok'
+                    && (payload.action === 'added' || payload.action === 'skipped' || payload.action === 'updated_course')) {
+                    const contrib = payload.contributor || { name, course: cleanCourse, formattedName, avatar, role };
+                    if (contributorsLoaded && (payload.action === 'added' || payload.action === 'updated_course')) {
+                        loadContributors();
+                    }
+                    return {
+                        ok: true,
+                        via: 'worker',
+                        action: payload.action,
+                        duplicate: Boolean(payload.duplicate),
+                        courseFilled: Boolean(payload.courseFilled),
+                        contributor: {
+                            name: contrib.name || name,
+                            course: contrib.course !== undefined ? contrib.course : cleanCourse,
+                            formattedName: contrib.formattedName || parseContributorDisplay(contrib.name || name, contrib.course || '').formattedName
+                        }
+                    };
+                }
+            }
+        }
+    } catch (workerErr) {
+        console.warn('Worker auto-register unavailable, using Firestore fallback:', (workerErr && workerErr.message) || workerErr);
+    }
+
+    // 2. Fallback path: identical email-deduplicated write in Firestore
+    //    (preserves all existing/legacy contributors).
+    try {
+        let existingDoc = null;
+        try {
+            const byEmail = await db.collection('contributors').where('email', '==', email).limit(1).get();
+            if (byEmail && !byEmail.empty && byEmail.docs[0]) {
+                existingDoc = { id: byEmail.docs[0].id, ...(byEmail.docs[0].data() || {}) };
+            }
+        } catch (qErr) {
+            console.warn('Contributor email query fallback:', (qErr && qErr.message) || qErr);
+        }
+
+        if (!existingDoc) {
+            const byIdSnap = await db.collection('contributors').doc(deterministicId).get();
+            if (byIdSnap && byIdSnap.exists) {
+                existingDoc = { id: byIdSnap.id, ...(byIdSnap.data() || {}) };
+            }
+        }
+
+        if (!existingDoc) {
+            // Check legacy docs that may hold mixed-case email values
+            try {
+                const allSnap = await db.collection('contributors').get();
+                if (allSnap && Array.isArray(allSnap.docs)) {
+                    const normalize = window.DSMNRUPoints
+                        ? window.DSMNRUPoints.normalizeRewardEmail
+                        : (v) => String(v || '').trim().toLowerCase();
+                    const found = allSnap.docs.find((d) => {
+                        const data = d.data() || {};
+                        return data.email && normalize(data.email) === email;
+                    });
+                    if (found) {
+                        existingDoc = { id: found.id, ...(found.data() || {}) };
+                    }
+                }
+            } catch (scanErr) {
+                console.warn('Legacy contributor email scan skipped:', (scanErr && scanErr.message) || scanErr);
+            }
+        }
+
+        const nowIso = new Date().toISOString();
+
+        if (existingDoc) {
+            const existingParsed = parseContributorDisplay(existingDoc.name || '', existingDoc.course || '');
+            if (!existingParsed.course && cleanCourse) {
+                await db.collection('contributors').doc(existingDoc.id).set({
+                    course: cleanCourse,
+                    updatedAt: nowIso
+                }, { merge: true });
+                if (contributorsLoaded) loadContributors();
+                invalidateApiCache();
+                const updatedDisplay = parseContributorDisplay(existingDoc.name || name, cleanCourse);
+                return {
+                    ok: true,
+                    via: 'firestore',
+                    action: 'updated_course',
+                    duplicate: true,
+                    courseFilled: true,
+                    contributor: updatedDisplay
+                };
+            }
+            return {
+                ok: true,
+                via: 'firestore',
+                action: 'skipped',
+                duplicate: true,
+                courseFilled: false,
+                contributor: existingParsed
+            };
+        }
+
+        const record = {
+            name: name,
+            email: email, // Private backend deduplication key — never returned publicly
+            course: cleanCourse,
+            avatar: avatar,
+            role: role,
+            contributions: 1,
+            source: 'auto-approval',
+            createdAt: nowIso,
+            updatedAt: nowIso
+        };
+        if (safePoints !== undefined) {
+            record.points = safePoints;
+        }
+        if (submission && submission.id) {
+            record.lastSubmissionId = String(submission.id);
+        }
+
+        await db.collection('contributors').doc(deterministicId).set(record);
+        if (contributorsLoaded) loadContributors();
+        invalidateApiCache();
+        return {
+            ok: true,
+            via: 'firestore',
+            action: 'added',
+            duplicate: false,
+            courseFilled: false,
+            contributor: { name, course: cleanCourse, formattedName }
+        };
+    } catch (fsErr) {
+        console.warn('Could not auto-register contributor:', (fsErr && fsErr.message) || fsErr);
+        return { ok: false, action: 'error', error: (fsErr && fsErr.message) || 'unknown' };
+    }
+}
+
 async function approveSubmission(docId) {
     if (!requireAdminForReview()) return;
     if (submissionActionBusy.has(docId)) return;
@@ -1856,7 +2128,8 @@ async function approveSubmission(docId) {
     const reward = rewardPointsValue();
     if (!confirm('Approve this PYQ submission?\n\n' + (submission.title || 'Untitled')
         + '\n\n+' + reward + ' points will be credited to ' + email
-        + '.\nApproval does NOT publish the PYQ — publishing stays manual.')) {
+        + ' and the contributor will be auto-registered (deduplicated by email).'
+        + '\nApproval does NOT publish the PYQ — publishing stays manual.')) {
         return;
     }
 
@@ -1943,11 +2216,34 @@ async function approveSubmission(docId) {
             notifyReviewStatusEmail('approved', submission, { pointsBalance: result.total });
         }
 
-        alert(result.awarded
-            ? 'Approved — +' + result.points + ' points credited. Balance: ' + result.total + '.'
-            : 'Approved — points were already awarded for this submission, so nothing extra was credited. Balance: ' + result.total + '.');
+        // Automatically register contributor ONLY on approval (deduplicated by email).
+        const contribResult = await registerContributorOnApproval(submission, result.total);
+
+        let headline = '';
+        let toastVariant = 'success';
+        if (contribResult && contribResult.ok && contribResult.action === 'added') {
+            headline = 'PYQ Approved & Contributor added (' + contribResult.contributor.formattedName + ')';
+            toastVariant = 'success';
+        } else if (contribResult && contribResult.ok && contribResult.duplicate) {
+            headline = contribResult.courseFilled && contribResult.contributor && contribResult.contributor.course
+                ? 'PYQ Approved (Contributor already exists — skipped duplicate; filled course: ' + contribResult.contributor.course + ')'
+                : 'PYQ Approved (Contributor already exists — skipped duplicate)';
+            toastVariant = 'info';
+        } else {
+            headline = 'PYQ Approved (Contributor auto-sync skipped — check Contributors tab)';
+            toastVariant = 'warning';
+        }
+
+        const pointsNote = result.awarded
+            ? '+' + result.points + ' points credited. Balance: ' + result.total + '.'
+            : 'Points were already awarded for this submission, so nothing extra was credited. Balance: ' + result.total + '.';
+        const statusMessage = headline + ' — ' + pointsNote;
+
+        showAdminToast(statusMessage, toastVariant);
+        alert(statusMessage);
     } catch (error) {
         console.error('Error approving submission:', error);
+        showAdminToast('Could not approve this submission: ' + error.message, 'danger');
         alert('Could not approve this submission: ' + error.message);
     } finally {
         submissionActionBusy.delete(docId);
@@ -2086,47 +2382,70 @@ function renderContributors(contributors) {
     if (!list) return;
 
     if (!contributors.length) {
-        list.innerHTML = '<div class="resource-empty">No contributors yet. Add one using the form above.</div>';
+        list.innerHTML = '<div class="resource-empty">No contributors yet. Approve a pending PYQ submission or add one manually above.</div>';
         updateDashboardStats();
         return;
     }
 
-    list.innerHTML = contributors.map(contributor => `
+    list.innerHTML = contributors.map(contributor => {
+        const parsed = parseContributorDisplay(contributor.name || '', contributor.course || '');
+        const avatar = (contributor.avatar && String(contributor.avatar).trim()) || getContributorInitials(parsed.name);
+        const safeId = escapeHtml(String(contributor.id || ''));
+        const sourcePill = contributor.source === 'auto-approval'
+            ? '<span class="resource-pill">Auto-added</span>'
+            : '<span class="resource-pill">Legacy / Manual</span>';
+        const maskedEmail = contributor.email
+            ? (window.DSMNRUPoints && typeof window.DSMNRUPoints.maskRewardEmail === 'function'
+                ? window.DSMNRUPoints.maskRewardEmail(contributor.email)
+                : '')
+            : '';
+        const emailPill = maskedEmail
+            ? `<span class="resource-pill" title="Stored privately for deduplication — never exposed publicly"><i class="fas fa-lock me-1" aria-hidden="true"></i>${escapeHtml(maskedEmail)}</span>`
+            : '';
+        return `
         <article class="resource-card">
             <div class="resource-top">
                 <div class="d-flex align-items-start gap-3">
-                    <div class="contributor-avatar-small">${escapeHtml(contributor.avatar)}</div>
+                    <div class="contributor-avatar-small">${escapeHtml(avatar)}</div>
                     <div>
                         <div class="resource-kicker">Contributor</div>
-                        <h5 class="resource-title">${escapeHtml(contributor.name)}</h5>
+                        <h5 class="resource-title">${escapeHtml(parsed.formattedName)}</h5>
                         <div class="resource-meta">
-                            <span class="resource-pill">${escapeHtml(contributor.role)}</span>
+                            <span class="resource-pill">${escapeHtml(contributor.role || 'PYQs Provider')}</span>
+                            ${sourcePill}
+                            ${emailPill}
                         </div>
                     </div>
                 </div>
                 <div class="resource-actions">
-                    <button class="btn btn-sm btn-outline-primary" onclick="editContributor('${contributor.id}', '${contributor.name}', '${contributor.avatar}', '${contributor.role}')">
+                    <button type="button" class="btn btn-sm btn-outline-primary" onclick="editContributor('${safeId}')">
                         <i class="fas fa-edit me-1"></i>Edit
                     </button>
-                    <button class="btn btn-sm btn-outline-danger" onclick="deleteContributor('${contributor.id}', '${contributor.name}')">
+                    <button type="button" class="btn btn-sm btn-outline-danger" onclick="deleteContributor('${safeId}')">
                         <i class="fas fa-trash me-1"></i>Delete
                     </button>
                 </div>
             </div>
         </article>
-    `).join('');
+        `;
+    }).join('');
 
     updateDashboardStats();
 }
 
 function getContributorInitials(name) {
-    return name
+    if (window.DSMNRUPoints && typeof window.DSMNRUPoints.contributorInitials === 'function') {
+        return window.DSMNRUPoints.contributorInitials(name);
+    }
+    const parsed = parseContributorDisplay(name, '');
+    return parsed.name
         .trim()
         .split(/\s+/)
         .filter(part => part.length)
-        .map(part => part[0].toUpperCase())
+        .map(part => (part.replace(/[^a-zA-Z0-9]/g, '')[0] || '').toUpperCase())
+        .filter(Boolean)
         .join('')
-        .slice(0, 4);
+        .slice(0, 4) || 'SC';
 }
 
 const allowedContributorRoles = [
@@ -2135,19 +2454,28 @@ const allowedContributorRoles = [
     'PYQs + Syllabus Provider'
 ];
 
-window.editContributor = function(id, name, avatar, role) {
-    const newName = prompt('Edit name:', name);
+window.editContributor = function(id, legacyName, legacyAvatar, legacyRole) {
+    const existing = (allData.contributors || []).find(c => c.id === id) || {};
+    const existingParsed = parseContributorDisplay(existing.name || legacyName || '', existing.course || '');
+    const currentRole = existing.role || legacyRole || 'PYQs Provider';
+
+    const newName = prompt('Edit name:', existingParsed.name);
     if (newName === null) return;
 
-    const newRole = prompt('Edit role (PYQs Provider / Syllabus Provider / PYQs + Syllabus Provider):', role);
+    const newCourse = prompt('Edit course (optional, e.g., B.Tech or B.A. — leave blank for none):', existingParsed.course || '');
+    if (newCourse === null) return;
+
+    const newRole = prompt('Edit role (PYQs Provider / Syllabus Provider / PYQs + Syllabus Provider):', currentRole);
     if (newRole === null) return;
 
-    const trimmedName = newName.trim();
+    const updatedParsed = parseContributorDisplay(newName, newCourse);
+    const trimmedName = updatedParsed.name;
+    const trimmedCourse = updatedParsed.course;
     const trimmedRole = newRole.trim();
     const newAvatar = getContributorInitials(trimmedName);
 
-    if (!trimmedName || !newAvatar || !trimmedRole) {
-        alert('All fields are required');
+    if (!newName.trim() || !trimmedName || !newAvatar || !trimmedRole) {
+        alert('Name and role are required');
         return;
     }
 
@@ -2156,14 +2484,18 @@ window.editContributor = function(id, name, avatar, role) {
         return;
     }
 
+    // Merge preserves private deduplication `email`, `points`, `contributions`, and `source`.
     db.collection('contributors').doc(id).set({
         name: trimmedName,
+        course: trimmedCourse,
         avatar: newAvatar,
-        role: trimmedRole
-    })
+        role: trimmedRole,
+        updatedAt: new Date().toISOString()
+    }, { merge: true })
     .then(() => {
         loadContributors();
         invalidateApiCache();
+        showAdminToast('Updated contributor: ' + updatedParsed.formattedName, 'success');
     })
     .catch(error => {
         console.error('Error updating contributor:', error);
@@ -2171,12 +2503,17 @@ window.editContributor = function(id, name, avatar, role) {
     });
 };
 
-window.deleteContributor = function(id, name) {
-    if (confirm(`Are you sure you want to delete ${name}?`)) {
+window.deleteContributor = function(id, legacyName) {
+    const existing = (allData.contributors || []).find(c => c.id === id);
+    const label = existing
+        ? parseContributorDisplay(existing.name || '', existing.course || '').formattedName
+        : (legacyName || 'this contributor');
+    if (confirm(`Are you sure you want to delete ${label}?`)) {
         db.collection('contributors').doc(id).delete()
             .then(() => {
                 loadContributors();
                 invalidateApiCache();
+                showAdminToast('Deleted contributor: ' + label, 'info');
             })
             .catch(error => {
                 console.error('Error deleting contributor:', error);
@@ -2186,10 +2523,12 @@ window.deleteContributor = function(id, name) {
 };
 
 document.addEventListener('DOMContentLoaded', function() {
-    // Contributor form submission
+    // Optional manual contributor form submission (fallback for manual corrections)
     const addContributorForm = document.getElementById('addContributorForm');
     if (addContributorForm) {
         const nameInput = document.getElementById('contributorName');
+        const courseInput = document.getElementById('contributorCourse');
+        const emailInput = document.getElementById('contributorEmail');
         const avatarInput = document.getElementById('contributorAvatar');
         const roleInput = document.getElementById('contributorRole');
 
@@ -2200,15 +2539,28 @@ document.addEventListener('DOMContentLoaded', function() {
             });
         }
 
-        addContributorForm.addEventListener('submit', function(e) {
+        addContributorForm.addEventListener('submit', async function(e) {
             e.preventDefault();
 
-            const name = nameInput.value.trim();
+            const rawName = nameInput.value.trim();
+            const rawCourse = courseInput ? courseInput.value.trim() : '';
+            const rawEmail = emailInput ? emailInput.value.trim() : '';
+            const normalizedEmail = rawEmail
+                ? (window.DSMNRUPoints ? window.DSMNRUPoints.normalizeRewardEmail(rawEmail) : rawEmail.toLowerCase())
+                : '';
+            const parsed = parseContributorDisplay(rawName, rawCourse);
+            const name = parsed.name;
+            const course = parsed.course;
             const avatar = getContributorInitials(name);
             const role = roleInput.value;
 
-            if (!name || !avatar || !role) {
-                alert('Please fill all fields');
+            if (!rawName || !name || !avatar || !role) {
+                alert('Please fill all required fields');
+                return;
+            }
+
+            if (normalizedEmail && window.DSMNRUPoints && !window.DSMNRUPoints.isValidRewardEmail(normalizedEmail)) {
+                alert('Please enter a valid email address (or leave Email blank).');
                 return;
             }
 
@@ -2217,20 +2569,53 @@ document.addEventListener('DOMContentLoaded', function() {
                 return;
             }
 
-            db.collection('contributors').add({
-                name,
-                avatar,
-                role
-            })
-            .then(() => {
+            try {
+                if (normalizedEmail) {
+                    const dup = await db.collection('contributors').where('email', '==', normalizedEmail).limit(1).get();
+                    if (dup && !dup.empty) {
+                        const existingDoc = dup.docs[0];
+                        const existingData = existingDoc.data() || {};
+                        const existingParsed = parseContributorDisplay(existingData.name || '', existingData.course || '');
+                        if (!existingParsed.course && course) {
+                            await db.collection('contributors').doc(existingDoc.id).set({
+                                course: course,
+                                updatedAt: new Date().toISOString()
+                            }, { merge: true });
+                            addContributorForm.reset();
+                            loadContributors();
+                            invalidateApiCache();
+                            showAdminToast('Contributor already exists — skipped duplicate; filled missing course (' + course + ').', 'info');
+                            return;
+                        }
+                        showAdminToast('Contributor with this email already exists — skipped duplicate.', 'info');
+                        alert('A contributor with this email already exists (' + existingParsed.formattedName + '). Duplicate skipped.');
+                        return;
+                    }
+                }
+
+                const nowIso = new Date().toISOString();
+                const docData = {
+                    name: name,
+                    course: course,
+                    avatar: avatar,
+                    role: role,
+                    source: 'manual',
+                    createdAt: nowIso,
+                    updatedAt: nowIso
+                };
+                if (normalizedEmail) {
+                    docData.email = normalizedEmail;
+                }
+
+                await db.collection('contributors').add(docData);
                 addContributorForm.reset();
                 loadContributors();
                 invalidateApiCache();
-            })
-            .catch(error => {
+                showAdminToast('Contributor added (' + parsed.formattedName + ')', 'success');
+            } catch (error) {
                 console.error('Error adding contributor:', error);
                 alert('Error adding contributor: ' + error.message);
-            });
+            }
         });
     }
 

@@ -8,9 +8,14 @@
 //       make the new version take effect on a normal refresh.
 // User data and live archive API responses are deliberately never cached.
 // v12 — DPDP consent manager, compliance updates, security headers & WCAG styles.
-const CACHE_NAME = 'dsmnru-archive-v12';
+// v13 — fix email-verification auth trap (Use different email) & unlock free PYQ browsing.
+// v14 — automated contributor registration on approval & `Name {Course}` display formatting.
+// v15 — /pyq/[slug] full UI/compliance parity, Light/Dark theme toggle & global timed support/volunteer popup.
+// v16 — Cloudflare edge caching + KV cacheTtl + 15-min frontend SWR localStorage cache & 250ms client-side search.
+const CACHE_NAME = 'dsmnru-archive-v16';
 const APP_SHELL = [
-  '/', '/contributors.html', '/links.html', '/styles.css', '/consent.js', '/manifest.json',
+  '/', '/contributors.html', '/links.html', '/styles.css', '/consent.js',
+  '/points.js', '/document-types.js', '/support-popup.js', '/manifest.json',
   '/img/icon-192.png', '/img/icon-512.png', '/img/icon-maskable-512.png'
 ];
 

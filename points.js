@@ -98,24 +98,190 @@
     }
 
     /**
-     * Produce a strictly public contributor view (display name + points only).
+     * Sanitize an optional course label (e.g. "B.Tech", "B.A.").
+     * Strips stray curly braces, rejects email-like text, returns '' when empty.
+     */
+    function sanitizeContributorCourse(raw) {
+        if (raw === null || raw === undefined) return '';
+        const cleaned = String(raw).replace(/[{}]/g, ' ').replace(/\s+/g, ' ').trim();
+        if (!cleaned) return '';
+        if (/[^\s@]+@[^\s@]+\.[^\s@]+/.test(cleaned)) return '';
+        return cleaned.slice(0, 60);
+    }
+
+    /**
+     * Extract a normalized base name + optional course from a contributor record
+     * (handles legacy entries saved directly as "Name {Course}" without double-wrapping).
+     */
+    function parseContributorIdentity(rawName, rawCourse) {
+        let baseRaw = String(rawName == null ? '' : rawName).replace(/\s+/g, ' ').trim();
+        let embeddedCourse = '';
+
+        const match = baseRaw.match(/^(.*?)\s*\{([^}]*)\}\s*$/);
+        if (match) {
+            const candidateName = match[1].trim();
+            const candidateCourse = match[2].trim();
+            if (candidateName) {
+                baseRaw = candidateName;
+                embeddedCourse = candidateCourse;
+            }
+        }
+
+        if (baseRaw && /[^\s@]+@[^\s@]+\.[^\s@]+/.test(baseRaw)) {
+            baseRaw = baseRaw.split('@')[0].trim() || 'Student Contributor';
+        }
+
+        const safeName = baseRaw || 'Student Contributor';
+        const safeCourse = sanitizeContributorCourse(rawCourse) || sanitizeContributorCourse(embeddedCourse);
+        const formattedName = safeCourse ? (safeName + ' {' + safeCourse + '}') : safeName;
+
+        return {
+            name: safeName,
+            course: safeCourse,
+            formattedName: formattedName
+        };
+    }
+
+    /**
+     * Format contributor display label as `Name {Course}`, or cleanly as `Name`
+     * when no course is present (never empty `{}` braces).
+     */
+    function formatContributorName(rawName, rawCourse) {
+        return parseContributorIdentity(rawName, rawCourse).formattedName;
+    }
+
+    /**
+     * Derive up to 4 uppercase initials from a contributor's base name.
+     */
+    function contributorInitials(rawName) {
+        const parsed = parseContributorIdentity(rawName, '');
+        const initials = parsed.name
+            .split(/\s+/)
+            .filter(Boolean)
+            .map(function (part) { return (part.replace(/[^a-zA-Z0-9]/g, '')[0] || ''); })
+            .filter(Boolean)
+            .join('')
+            .toUpperCase()
+            .slice(0, 4);
+        return initials || 'SC';
+    }
+
+    /**
+     * Extract a real course from a pending submission record.
+     * Uses `submission.course` first; falls back to `submission.studentCourse`
+     * only when it is not empty and not the auto-filled "General" placeholder.
+     */
+    function extractSubmissionCourse(submission) {
+        if (!submission || typeof submission !== 'object') return '';
+        const direct = sanitizeContributorCourse(submission.course);
+        if (direct) return direct;
+        const fallback = sanitizeContributorCourse(submission.studentCourse);
+        if (fallback && fallback.toLowerCase() !== 'general') return fallback;
+        return '';
+    }
+
+    /**
+     * Produce a strictly public contributor view (display name, course,
+     * formattedName, avatar, role, points, contributions).
      * Never returns raw email addresses, phone numbers, or account UIDs.
      */
     function toPublicContributor(record) {
         if (!record || typeof record !== 'object') return null;
-        let displayName = String(record.name || record.displayName || '').trim();
-        if (displayName && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(displayName)) {
-            displayName = displayName.split('@')[0] || 'Student Contributor';
-        }
+        const parsed = parseContributorIdentity(
+            record.name || record.displayName || '',
+            record.course || ''
+        );
         const pts = Number(record.points);
         const safePoints = Number.isFinite(pts) && pts >= 0 ? Math.floor(pts) : 0;
+        const rawContribs = record.contributions !== undefined ? record.contributions : record.approvedCount;
+        const parsedContribs = Number(rawContribs);
+        const safeContribs = Number.isFinite(parsedContribs) && parsedContribs >= 0 ? Math.floor(parsedContribs) : 0;
+        const rawAvatar = typeof record.avatar === 'string' ? record.avatar.trim().slice(0, 4) : '';
         return {
             id: record.id ? String(record.id) : '',
-            name: displayName || 'Student Contributor',
-            avatar: typeof record.avatar === 'string' ? record.avatar : '',
+            name: parsed.name,
+            course: parsed.course,
+            formattedName: parsed.formattedName,
+            avatar: rawAvatar || contributorInitials(parsed.name),
             role: typeof record.role === 'string' ? record.role : '',
-            points: safePoints
+            points: safePoints,
+            contributions: safeContribs
         };
+    }
+
+    // ── Shared localStorage Stale-While-Revalidate Cache (15-min TTL) ──
+    const CACHE_TTL_MS = 15 * 60 * 1000;
+    const CACHE_KEYS = {
+        PYQS: 'dsmnru_cache_pyqs_v1',
+        CONTRIBUTORS: 'dsmnru_cache_contributors_v1',
+        HOMEPAGE: 'dsmnru_cache_homepage_v1'
+    };
+
+    function getStorage() {
+        try {
+            if (typeof window !== 'undefined' && window.localStorage) {
+                return window.localStorage;
+            }
+        } catch (e) {}
+        return null;
+    }
+
+    function readLocalCache(key, ttlMs) {
+        const storage = getStorage();
+        if (!storage || !key) return null;
+        const effectiveTtl = (typeof ttlMs === 'number' && ttlMs > 0) ? ttlMs : CACHE_TTL_MS;
+        try {
+            const raw = storage.getItem(String(key));
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            if (!parsed || typeof parsed !== 'object' || !('data' in parsed)) return null;
+            const cachedAt = Number(parsed.cachedAt) || 0;
+            const ageMs = Math.max(0, Date.now() - cachedAt);
+            return {
+                data: parsed.data,
+                cachedAt: cachedAt,
+                ageMs: ageMs,
+                fresh: cachedAt > 0 && ageMs < effectiveTtl
+            };
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function writeLocalCache(key, data) {
+        const storage = getStorage();
+        if (!storage || !key) return false;
+        try {
+            const payload = JSON.stringify({ data: data, cachedAt: Date.now() });
+            storage.setItem(String(key), payload);
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function removeLocalCache(key) {
+        const storage = getStorage();
+        if (!storage || !key) return;
+        try {
+            storage.removeItem(String(key));
+        } catch (e) {}
+    }
+
+    function readCachedContributors(ttlMs) {
+        const entry = readLocalCache(CACHE_KEYS.CONTRIBUTORS, ttlMs);
+        if (!entry || !Array.isArray(entry.data)) return null;
+        return entry;
+    }
+
+    function writeCachedContributors(items) {
+        if (!Array.isArray(items)) return false;
+        const sanitized = items.map(toPublicContributor).filter(Boolean);
+        return writeLocalCache(CACHE_KEYS.CONTRIBUTORS, sanitized);
+    }
+
+    function clearContributorsCache() {
+        removeLocalCache(CACHE_KEYS.CONTRIBUTORS);
     }
 
     global.DSMNRUPoints = {
@@ -123,12 +289,25 @@
         PYQ_UPLOAD_REWARD_TYPE: PYQ_UPLOAD_REWARD_TYPE,
         REWARD_CONSENT_PURPOSE: REWARD_CONSENT_PURPOSE,
         SUBMISSION_STATUS: SUBMISSION_STATUS,
+        CACHE_TTL_MS: CACHE_TTL_MS,
+        CACHE_KEYS: CACHE_KEYS,
         normalizeRewardEmail: normalizeRewardEmail,
         isValidRewardEmail: isValidRewardEmail,
         rewardAccountKey: rewardAccountKey,
         submissionStatus: submissionStatus,
         submissionEmail: submissionEmail,
         maskRewardEmail: maskRewardEmail,
-        toPublicContributor: toPublicContributor
+        sanitizeContributorCourse: sanitizeContributorCourse,
+        parseContributorIdentity: parseContributorIdentity,
+        formatContributorName: formatContributorName,
+        contributorInitials: contributorInitials,
+        extractSubmissionCourse: extractSubmissionCourse,
+        toPublicContributor: toPublicContributor,
+        readLocalCache: readLocalCache,
+        writeLocalCache: writeLocalCache,
+        removeLocalCache: removeLocalCache,
+        readCachedContributors: readCachedContributors,
+        writeCachedContributors: writeCachedContributors,
+        clearContributorsCache: clearContributorsCache
     };
 })(typeof window !== 'undefined' ? window : globalThis);
