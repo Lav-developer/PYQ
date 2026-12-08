@@ -14,7 +14,8 @@
 // v16 — Cloudflare edge caching + KV cacheTtl + 15-min frontend SWR localStorage cache & 250ms client-side search.
 // v17 — SHA-256 duplicate PDF detection (`pyqs:hashes`), lazy pdf-lib watermarking (`pdf-utils.js`) & 6h edge-cached sitemap.
 // v18 — Fix profile dropdown stacking above page-nav & guarantee contributor `Name {Course}` (`course` + `displayName`) cache & rendering.
-const CACHE_NAME = 'dsmnru-archive-v18';
+// v19 — Raise desktop .header-top (1100) / .profile-dropdown (1200) above .page-nav & .homepage-search-panel (10), and set support popup trigger delay to 15s (15000ms).
+const CACHE_NAME = 'dsmnru-archive-v19';
 const APP_SHELL = [
   '/', '/contributors.html', '/links.html', '/styles.css', '/consent.js',
   '/points.js', '/document-types.js', '/pdf-utils.js', '/support-popup.js', '/manifest.json',

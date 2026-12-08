@@ -2645,7 +2645,10 @@ select:-ms-input-placeholder,
   width: 100%;
   margin-bottom: 1rem;
   overflow: visible;
-  z-index: 1040;
+  overflow-y: visible;
+  transform: none;
+  filter: none;
+  z-index: 1100;
 }
 
 .header-top h1 {
@@ -2659,8 +2662,11 @@ select:-ms-input-placeholder,
   position: relative;
   display: flex;
   align-items: center;
-  z-index: 1050;
+  z-index: 1150;
   overflow: visible;
+  overflow-y: visible;
+  transform: none;
+  filter: none;
 }
 
 /* User profile button */
@@ -2739,16 +2745,17 @@ select:-ms-input-placeholder,
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  background: linear-gradient(180deg, var(--color-surface) 0%, rgba(var(--color-charcoal-800-rgb), 0.98) 100%);
+  background: #0b1324;
   border: 1.5px solid var(--color-primary);
   border-top: 3px solid var(--color-primary);
-  border-radius: 0.5rem;
-  min-width: 280px;
-  box-shadow: 0 15px 40px rgba(var(--color-teal-500-rgb), 0.25), 0 5px 15px rgba(0, 0, 0, 0.3);
-  z-index: 1060;
+  border-radius: 0.75rem;
+  min-width: 200px;
+  width: max-content;
+  max-width: min(300px, calc(100vw - 1rem));
+  box-shadow: 0 20px 48px rgba(2, 6, 23, 0.72), 0 5px 15px rgba(0, 0, 0, 0.45);
+  z-index: 1200;
   margin-top: 0;
   animation: slideDown 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-  backdrop-filter: blur(10px);
 }
 
 @keyframes slideDown {
@@ -3162,8 +3169,9 @@ select:-ms-input-placeholder,
     right: 0;
     width: auto;
     justify-content: flex-end;
-    z-index: 1050;
+    z-index: 1150;
     overflow: visible;
+    overflow-y: visible;
   }
 
   .profile-dropdown {
@@ -3171,12 +3179,13 @@ select:-ms-input-placeholder,
     right: 0;
     top: calc(100% + 8px);
     left: auto;
-    width: min(320px, calc(100vw - 1rem));
+    min-width: 200px;
+    width: min(300px, calc(100vw - 1rem));
     max-width: 320px;
-    border-radius: 0.375rem;
+    border-radius: 0.75rem;
     max-height: 70vh;
     overflow-y: auto;
-    z-index: 1060;
+    z-index: 1200;
   }
 
   .btn-user-profile {
@@ -3222,11 +3231,12 @@ select:-ms-input-placeholder,
   .profile-dropdown {
     top: calc(100% + 8px);
     right: 0;
+    min-width: 200px;
     width: min(300px, calc(100vw - 0.5rem));
     max-width: 300px;
     max-height: 70vh;
     overflow-y: auto;
-    z-index: 1060;
+    z-index: 1200;
   }
 
   .search-gate-actions .btn {
@@ -3656,6 +3666,9 @@ body > * {
   position: relative;
   z-index: 1030;
   overflow: visible;
+  overflow-y: visible;
+  transform: none;
+  filter: none;
   margin: 1rem;
   padding: 2rem 0 2.5rem;
   border: 1px solid rgba(148, 163, 184, 0.16);
@@ -3669,12 +3682,18 @@ body > * {
 .header-content {
   padding: 0.5rem 0 0;
   overflow: visible;
+  overflow-y: visible;
+  transform: none;
+  filter: none;
 }
 
 .header-top {
   position: relative;
-  z-index: 1040;
+  z-index: 1100;
   overflow: visible;
+  overflow-y: visible;
+  transform: none;
+  filter: none;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -3838,6 +3857,8 @@ body > * {
 }
 
 .homepage-search-panel {
+  position: relative;
+  z-index: 10;
   max-width: 960px;
   margin: 1.5rem auto 0;
   padding: 1.25rem;
@@ -4141,10 +4162,16 @@ section[id] {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  z-index: 1060;
-  background: rgba(7, 12, 22, 0.96);
-  border: 1px solid rgba(148, 163, 184, 0.18);
-  box-shadow: 0 24px 64px rgba(2, 6, 23, 0.42);
+  z-index: 1200;
+  min-width: 200px;
+  background: #0b1324;
+  border: 1.5px solid rgba(94, 234, 212, 0.42);
+  color: #f8fafc;
+  box-shadow: 0 24px 64px rgba(2, 6, 23, 0.72), 0 4px 16px rgba(0, 0, 0, 0.45);
+}
+
+.profile-dropdown .dropdown-item {
+  color: #f8fafc;
 }
 
 .dropdown-item:hover {
@@ -5419,7 +5446,52 @@ summary:focus-visible,
 }
 
 .page-nav-sticky-wrap .page-nav {
+  position: relative;
+  z-index: 10;
   margin-top: 0;
+}
+
+@media (min-width: 768px) {
+  .header-container,
+  .header-container.site-sticky-header,
+  .header-content,
+  .header-top,
+  .header-controls,
+  .user-profile-section {
+    overflow: visible;
+    overflow-y: visible;
+    transform: none;
+    filter: none;
+  }
+
+  .header-top {
+    position: relative;
+    z-index: 1100;
+  }
+
+  .user-profile-section {
+    position: relative;
+    z-index: 1150;
+  }
+
+  .profile-dropdown {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: 1200;
+    min-width: 200px;
+  }
+
+  .page-nav,
+  .page-nav-sticky-wrap,
+  .homepage-search-panel {
+    z-index: 10;
+  }
+
+  .page-nav,
+  .homepage-search-panel {
+    position: relative;
+  }
 }
 
 .meta-pill.contributor {
@@ -5608,8 +5680,9 @@ body.theme-light textarea {
 
 body.theme-light .profile-dropdown {
   background: #ffffff !important;
-  border-color: rgba(15, 23, 42, 0.15) !important;
+  border: 1.5px solid rgba(15, 23, 42, 0.22) !important;
   color: #0f172a !important;
+  box-shadow: 0 20px 48px rgba(15, 23, 42, 0.2), 0 4px 12px rgba(15, 23, 42, 0.08) !important;
 }
 
 body.theme-light .profile-dropdown .dropdown-item {

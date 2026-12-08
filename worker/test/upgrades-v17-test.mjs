@@ -708,36 +708,100 @@ console.log('\n5. Static integration checks across script.js, paper.js, admin.js
     && adminSrc.includes("syncPaperHashIndex('register'")
     && (adminSrc.match(/syncPaperHashIndex\('remove'/g) || []).length >= 3);
 
-  check('sw.js bumps to dsmnru-archive-v18 and precaches /pdf-utils.js',
-    swSrc.includes("const CACHE_NAME = 'dsmnru-archive-v18'")
+  check('sw.js bumps to dsmnru-archive-v19 and precaches /pdf-utils.js',
+    swSrc.includes("const CACHE_NAME = 'dsmnru-archive-v19'")
     && swSrc.includes("'/pdf-utils.js'"));
 }
 
 // ════════════════════════════════════════════════════════════════════
-console.log('\n6. Regression checks: Profile dropdown stacking & Contributor {Course}');
+console.log('\n6. Regression checks: Profile dropdown stacking, 15s popup & Contributor {Course}');
 // ════════════════════════════════════════════════════════════════════
 {
   const css = readRepo('styles.css');
+  const popupSrc = readRepo('support-popup.js');
 
-  // Helper to verify no rule block for a selector sets overflow: hidden
-  const hasOverflowHidden = (selectorRe) => {
+  // Helper to verify no rule block for a selector sets forbidden clipping/stacking-trap declarations
+  const hasDecl = (selectorRe, declRe) => {
     const matches = css.matchAll(new RegExp(selectorRe + '\\s*\\{([^}]*)\\}', 'g'));
     for (const m of matches) {
-      if (/overflow\s*:\s*hidden/i.test(m[1])) return true;
+      if (declRe.test(m[1])) return true;
     }
     return false;
   };
-  check('.header-container never sets overflow: hidden', !hasOverflowHidden('\\.header-container(?:\\.site-sticky-header)?'));
-  check('.header-top never sets overflow: hidden', !hasOverflowHidden('\\.header-top'));
-  check('.user-profile-section never sets overflow: hidden', !hasOverflowHidden('\\.user-profile-section'));
-  check('.user-profile-section sets position: relative and z-index: 1050',
-    /\.user-profile-section\s*\{[^}]*position:\s*relative;[^}]*z-index:\s*1050;/s.test(css));
-  check('.profile-dropdown sets position: absolute, top: calc(100% + 8px), right: 0, z-index: 1060',
-    /\.profile-dropdown\s*\{[^}]*position:\s*absolute;[^}]*top:\s*calc\(100%\s*\+\s*8px\);[^}]*right:\s*0;[^}]*z-index:\s*1060;/s.test(css));
-  check('.page-nav and .page-nav-sticky-wrap stay at z-index: 10 (below profile dropdown)',
-    /\.page-nav\s*\{[^}]*z-index:\s*10;/s.test(css)
+  check('.header-container / .header-content / .header-top / .user-profile-section never set overflow(-y): hidden',
+    !hasDecl('\\.header-container(?:\\.site-sticky-header)?', /overflow(?:-y)?\s*:\s*hidden/i)
+    && !hasDecl('\\.header-content', /overflow(?:-y)?\s*:\s*hidden/i)
+    && !hasDecl('\\.header-top', /overflow(?:-y)?\s*:\s*hidden/i)
+    && !hasDecl('\\.user-profile-section', /overflow(?:-y)?\s*:\s*hidden/i));
+  check('.header-container / .header-content / .header-top / .user-profile-section never apply non-none transform or filter',
+    !hasDecl('\\.header-container(?:\\.site-sticky-header)?', /(?:^|[;\s])(?:transform|filter)\s*:(?!\s*none\b)/i)
+    && !hasDecl('\\.header-content', /(?:^|[;\s])(?:transform|filter)\s*:(?!\s*none\b)/i)
+    && !hasDecl('\\.header-top', /(?:^|[;\s])(?:transform|filter)\s*:(?!\s*none\b)/i)
+    && !hasDecl('\\.user-profile-section', /(?:^|[;\s])(?:transform|filter)\s*:(?!\s*none\b)/i));
+  check('.header-top sets position: relative and z-index: 1100 (above .page-nav & .homepage-search-panel)',
+    /\.header-top\s*\{[^}]*position:\s*relative;[^}]*z-index:\s*1100;/s.test(css));
+  check('.user-profile-section sets position: relative and z-index: 1150',
+    /\.user-profile-section\s*\{[^}]*position:\s*relative;[^}]*z-index:\s*1150;/s.test(css));
+  check('.profile-dropdown sets position: absolute, top: calc(100% + 8px), right: 0, z-index: 1200, min-width: 200px & solid dark bg',
+    /\.profile-dropdown\s*\{[^}]*position:\s*absolute;[^}]*top:\s*calc\(100%\s*\+\s*8px\);[^}]*right:\s*0;[^}]*z-index:\s*1200;[^}]*min-width:\s*200px;[^}]*background:\s*#0b1324;/s.test(css));
+  check('.page-nav, .page-nav-sticky-wrap, and .homepage-search-panel stay at z-index: 10 (below .header-top)',
+    /\.page-nav\s*\{[^}]*position:\s*relative;[^}]*z-index:\s*10;/s.test(css)
+    && /\.homepage-search-panel\s*\{[^}]*position:\s*relative;[^}]*z-index:\s*10;/s.test(css)
     && /\.page-nav-sticky-wrap\s*\{[^}]*z-index:\s*10;/s.test(css)
     && !/\.page-nav-sticky-wrap\s*\{[^}]*z-index:\s*1030;/s.test(css));
+  check('Desktop @media (min-width: 768px) explicitly enforces overflow: visible, transform/filter: none, header-top 1100, dropdown 1200',
+    /@media\s*\(min-width:\s*768px\)\s*\{[\s\S]*?\.header-top[\s\S]*?overflow:\s*visible;[\s\S]*?overflow-y:\s*visible;[\s\S]*?transform:\s*none;[\s\S]*?filter:\s*none;[\s\S]*?z-index:\s*1100;[\s\S]*?z-index:\s*1200;[\s\S]*?min-width:\s*200px;/s.test(css));
+  check('support-popup.js uses 15000ms initial delay, keeps 10s countdown & in-memory dismissal flag',
+    popupSrc.includes('const DEFAULT_DELAY_MS = 15000;')
+    && popupSrc.includes('const DEFAULT_COUNTDOWN_SECONDS = 10;')
+    && popupSrc.includes('let popupDismissedOnThisView = false;')
+    && !popupSrc.includes('DEFAULT_DELAY_MS = 6000'));
+
+  // Desktop 1280px DOM & computed-style check across index.html, contributors.html & paper.html
+  for (const pageFile of ['index.html', 'contributors.html', 'paper.html']) {
+    const html = readRepo(pageFile);
+    const pDom = new JSDOM(html, {
+      url: `https://dsmnru-pyq.netlify.app/${pageFile === 'index.html' ? '' : pageFile}`,
+      pretendToBeVisual: true,
+    });
+    const pw = pDom.window;
+    Object.defineProperty(pw, 'innerWidth', { value: 1280, configurable: true });
+    Object.defineProperty(pw, 'innerHeight', { value: 800, configurable: true });
+    const styleEl = pw.document.createElement('style');
+    styleEl.textContent = css;
+    pw.document.head.appendChild(styleEl);
+
+    const headerTop = pw.document.querySelector('.header-top');
+    const profileSection = pw.document.querySelector('.user-profile-section');
+    const dropdown = pw.document.getElementById('profileDropdown');
+    const pageNav = pw.document.querySelector('.page-nav');
+    const stickyWrap = pw.document.querySelector('.page-nav-sticky-wrap');
+    const loggedOutMenu = pw.document.getElementById('userLoggedOutMenu');
+    const btns = Array.from(loggedOutMenu ? loggedOutMenu.querySelectorAll('button') : []).map(b => b.textContent.trim());
+
+    const csTop = pw.getComputedStyle(headerTop);
+    const csSec = pw.getComputedStyle(profileSection);
+    const csDrop = pw.getComputedStyle(dropdown);
+    const csNav = pw.getComputedStyle(pageNav);
+    const csWrap = pw.getComputedStyle(stickyWrap);
+    const searchPanel = pw.document.querySelector('.homepage-search-panel');
+    const searchPanelOk = !searchPanel || Number(pw.getComputedStyle(searchPanel).zIndex) === 10;
+
+    check(`${pageFile} @1280px: header-top(1100) & dropdown(1200) stack strictly above page-nav(10) with Login + Sign Up`,
+      Number(csTop.zIndex) === 1100
+      && csTop.overflow !== 'hidden'
+      && csTop.overflowY !== 'hidden'
+      && Number(csSec.zIndex) >= 1150
+      && csDrop.position === 'absolute'
+      && Number(csDrop.zIndex) === 1200
+      && csDrop.minWidth === '200px'
+      && Number(csNav.zIndex) === 10
+      && Number(csWrap.zIndex) === 10
+      && searchPanelOk
+      && btns.includes('Login')
+      && btns.includes('Sign Up'));
+    pDom.window.close();
+  }
 
   // Worker GET /api/contributors: legacy KV schema refresh, course/branch/department, displayName, PII stripping, edge purge
   const savedFetchForContrib = globalThis.fetch;

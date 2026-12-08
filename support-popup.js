@@ -2,8 +2,8 @@
  * DSMNRU PYQ — Global Timed Volunteer & Voluntary Support Popup + Theme Sync.
  *
  * Behavior:
- *  - Shows automatically after staying on the current page for 6 seconds
- *    (configurable via window.DSMNRU_SUPPORT_POPUP_CONFIG, default 6000ms).
+ *  - Shows automatically after staying on the current page for 15 seconds
+ *    (configurable via window.DSMNRU_SUPPORT_POPUP_CONFIG, default 15000ms).
  *  - Mandatory 10-second countdown (`Close in 10s` -> ... -> `Close ✕`) before
  *    the dialog can be dismissed via close button, backdrop click, Escape key,
  *    or the secondary "Volunteer & Upload PYQ" CTA.
@@ -22,8 +22,8 @@
     const SYGIL_SUPPORT_URL = 'https://www.sygil.app/dsmnrupyq/support';
     const THEME_STORAGE_KEY = 'dsmnru_theme';
 
-    // Default timing: 6000ms dwell trigger + mandatory 10-second close countdown.
-    const DEFAULT_DELAY_MS = 6000;
+    // Default timing: 15000ms (15s) dwell trigger + mandatory 10-second close countdown.
+    const DEFAULT_DELAY_MS = 15000;
     const DEFAULT_COUNTDOWN_SECONDS = 10;
     const DEFAULT_TICK_MS = 1000;
 

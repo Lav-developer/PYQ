@@ -1,7 +1,7 @@
 /**
  * Automated verification for:
  *  1) Individual `/pyq/[slug]` full UI, SEO, contributor `Name {Course}` badge & DPDP compliance parity.
- *  2) Global timed Volunteer & Voluntary Support Popup (6s trigger, mandatory 10s countdown,
+ *  2) Global timed Volunteer & Voluntary Support Popup (15s trigger, mandatory 10s countdown,
  *     strictly in-memory per-view re-trigger, SPA navigation hooks, accessibility, theme toggle).
  */
 import fs from 'node:fs';
@@ -176,8 +176,8 @@ console.log('\n=== Part 1b: Public Pages Script Coverage & SW Cache ===');
   }
   check('paper.html preserves literal href="download.html" for static-pages contract',
     paperTemplate.includes('href="download.html"'));
-  check('sw.js bumps to dsmnru-archive-v18 and precaches /support-popup.js and /pdf-utils.js',
-    swSrc.includes("dsmnru-archive-v18") && swSrc.includes("'/support-popup.js'") && swSrc.includes("'/pdf-utils.js'"));
+  check('sw.js bumps to dsmnru-archive-v19 and precaches /support-popup.js and /pdf-utils.js',
+    swSrc.includes("dsmnru-archive-v19") && swSrc.includes("'/support-popup.js'") && swSrc.includes("'/pdf-utils.js'"));
 }
 
 console.log('\n=== Part 1c: Client paper.js Hydration (Contributor Badge, Direct Download, Report/Takedown) ===');
@@ -255,9 +255,9 @@ console.log('\n=== Part 1c: Client paper.js Hydration (Contributor Badge, Direct
 
 console.log('\n=== Part 2: Timed Volunteer & Voluntary Support Popup (10s Mandatory Countdown) ===');
 {
-  check('support-popup.js defaults to 6000ms trigger delay (within 5–8s window) and 10s countdown',
-    supportPopupSrc.includes('DEFAULT_DELAY_MS = 6000')
-      && supportPopupSrc.includes('DEFAULT_COUNTDOWN_SECONDS = 10'));
+  check('support-popup.js defaults to 15000ms (15s) trigger delay and 10s countdown',
+    supportPopupSrc.includes('DEFAULT_DELAY_MS = 15000')
+    && supportPopupSrc.includes('DEFAULT_COUNTDOWN_SECONDS = 10'));
   check('support-popup.js uses in-memory popupDismissedOnThisView and NEVER persists popup state in storage',
     supportPopupSrc.includes('let popupDismissedOnThisView = false')
       && !/sessionStorage\.(set|get)Item/.test(supportPopupSrc)
