@@ -15,7 +15,13 @@
     "test:duplicates": "node test/duplicate-detection-test.cjs",
     "test:admin-ia": "node test/admin-ia-test.cjs",
     "test:static-pages": "node test/static-pages-test.cjs",
-    "test:duplicate-freshness": "node test/duplicate-index-freshness-test.cjs"
+    "test:duplicate-freshness": "node test/duplicate-index-freshness-test.cjs",
+    "test:compliance": "node test/compliance-test.mjs",
+    "test:auth-trap": "node test/auth-verification-trap-test.cjs",
+    "test:contributors": "node test/contributor-automation-test.mjs",
+    "test:pyq-popup": "node test/pyq-parity-and-popup-test.mjs",
+    "test:kv-opt": "node test/kv-optimization-test.mjs",
+    "test:v17": "node test/upgrades-v17-test.mjs"
   },
   "devDependencies": {
     "jsdom": "^24.0.0",

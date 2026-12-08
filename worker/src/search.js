@@ -413,7 +413,7 @@ export async function runBackgroundRebuild() {
     return inIsolateRebuildPromise;
   }
   inIsolateRebuildPromise = (async () => {
-    const { acquireRebuildLock, releaseRebuildLock } = await import('./cache.js');
+    const { acquireRebuildLock, releaseRebuildLock, purgeEdgeCache } = await import('./cache.js');
     const gotLock = await acquireRebuildLock();
     try {
       if (!gotLock) {
@@ -421,6 +421,7 @@ export async function runBackgroundRebuild() {
         return;
       }
       await buildSearchIndex();
+      await purgeEdgeCache({ all: true });
     } catch (err) {
       console.error('Background rebuild failed:', err.message);
     } finally {

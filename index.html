@@ -73,31 +73,37 @@
         </script>
 </head>
 <body>
+    <a href="#main-content" class="skip-to-content">Skip to main content</a>
     <!-- Header Section -->
     <header class="header-container">
         <div class="container">
             <div class="header-content">
                 <div class="header-top">
-                    <h1><i class="fas fa-graduation-cap"></i> DSMNRU Archive</h1>
-                    <div class="user-profile-section">
-                        <button id="profileBtn" class="btn-user-profile" type="button" aria-label="Open profile menu" aria-haspopup="menu" aria-expanded="false" onclick="toggleProfileDropdown()">
-                            <i class="fas fa-user-circle"></i>
-                            <span id="userDisplayName">Login</span>
-                            <i class="fas fa-chevron-down"></i>
+                    <h1><a href="/" class="header-brand-link" style="color:inherit;text-decoration:none;"><i class="fas fa-graduation-cap" aria-hidden="true"></i> DSMNRU Archive</a></h1>
+                    <div class="header-controls">
+                        <button type="button" id="themeToggleBtn" class="btn-theme-toggle" data-theme-toggle aria-pressed="false" aria-label="Switch to light theme">
+                            <i class="fas fa-sun" aria-hidden="true"></i>
+                            <span class="theme-toggle-label">Light</span>
                         </button>
-                        <div id="profileDropdown" class="profile-dropdown" style="display: none;">
+                        <div class="user-profile-section">
+                        <button id="profileBtn" class="btn-user-profile" type="button" aria-label="Open profile menu" aria-haspopup="menu" aria-expanded="false" aria-controls="profileDropdown" onclick="toggleProfileDropdown()">
+                            <i class="fas fa-user-circle" aria-hidden="true"></i>
+                            <span id="userDisplayName">Login</span>
+                            <i class="fas fa-chevron-down" aria-hidden="true"></i>
+                        </button>
+                        <div id="profileDropdown" class="profile-dropdown" role="menu" aria-label="Account menu" style="display: none;">
                             <div id="userLoggedOutMenu" style="display: none;">
-                                <button class="dropdown-item" onclick="openLoginModal()">
-                                    <i class="fas fa-sign-in-alt"></i> Login
+                                <button type="button" role="menuitem" class="dropdown-item" onclick="openLoginModal()">
+                                    <i class="fas fa-sign-in-alt" aria-hidden="true"></i> Login
                                 </button>
-                                <button class="dropdown-item" onclick="openSignupModal()">
-                                    <i class="fas fa-user-plus"></i> Sign Up
+                                <button type="button" role="menuitem" class="dropdown-item" onclick="openSignupModal()">
+                                    <i class="fas fa-user-plus" aria-hidden="true"></i> Sign Up
                                 </button>
                             </div>
                             <div id="userLoggedInMenu" style="display: none;">
                                 <div class="dropdown-header">
                                     <div class="user-profile-info">
-                                        <div class="user-avatar"><i class="fas fa-user-circle"></i></div>
+                                        <div class="user-avatar" aria-hidden="true"><i class="fas fa-user-circle"></i></div>
                                         <div class="user-info">
                                             <div id="userNameDisplay"></div>
                                             <small id="userEmailDisplay"></small>
@@ -105,27 +111,33 @@
                                     </div>
                                 </div>
                                 <hr class="dropdown-divider">
-                                <button class="dropdown-item" onclick="openProfileModal()">
-                                    <i class="fas fa-user"></i> My Profile
+                                <button type="button" role="menuitem" class="dropdown-item" onclick="openProfileModal()">
+                                    <i class="fas fa-user" aria-hidden="true"></i> My Profile
                                 </button>
-                                <button class="dropdown-item" onclick="openSettingsModal()">
-                                    <i class="fas fa-cog"></i> Settings
+                                <button type="button" role="menuitem" class="dropdown-item" onclick="openSettingsModal()">
+                                    <i class="fas fa-cog" aria-hidden="true"></i> Settings
                                 </button>
                                 <hr class="dropdown-divider">
-                                <button class="dropdown-item text-danger" onclick="logout()">
-                                    <i class="fas fa-sign-out-alt"></i> Logout
+                                <button type="button" role="menuitem" class="dropdown-item text-danger" onclick="logout()">
+                                    <i class="fas fa-sign-out-alt" aria-hidden="true"></i> Logout
                                 </button>
                             </div>
                         </div>
+                        </div>
                     </div>
                 </div>
-                <p class="subtitle">Your Gateway to Academic Excellence — DSMNRU PYQs only</p>
+                <p class="subtitle">Your Gateway to Academic Excellence — Free, Student-Run DSMNRU PYQ Archive</p>
 
-                <div class="page-nav" aria-label="Site sections">
-                    <a class="page-nav-link" href="contributors.html"><i class="fas fa-users"></i> Contributors</a>
-                    <a class="page-nav-link" href="tools.html"><i class="fas fa-tools"></i> Tools</a>
-                    <a class="page-nav-link" href="links.html"><i class="fas fa-link"></i> Links</a>
-                    <!-- <a class="page-nav-link" href="download.html"><i class="fas fa-download"></i> Download App</a> -->
+                <div class="page-nav-sticky-wrap">
+                    <nav class="page-nav" aria-label="Site sections">
+                        <a class="page-nav-link active" aria-current="page" href="/"><i class="fas fa-file-alt" aria-hidden="true"></i> PYQs</a>
+                        <a class="page-nav-link" href="#upload-section"><i class="fas fa-cloud-upload-alt" aria-hidden="true"></i> Upload</a>
+                        <a class="page-nav-link" href="contributors.html"><i class="fas fa-users" aria-hidden="true"></i> Contributors</a>
+                        <a class="page-nav-link" href="tools.html"><i class="fas fa-tools" aria-hidden="true"></i> Tools</a>
+                        <a class="page-nav-link" href="links.html"><i class="fas fa-link" aria-hidden="true"></i> Links</a>
+                        <a class="page-nav-link" href="download.html"><i class="fas fa-download" aria-hidden="true"></i> Download App</a>
+                        <a class="page-nav-link page-nav-support" href="https://www.sygil.app/dsmnrupyq/support" target="_blank" rel="noopener noreferrer" aria-label="Support or donate voluntarily via Sygil (opens in a new tab)"><i class="fas fa-mug-hot" aria-hidden="true"></i> Support (Voluntary)</a>
+                    </nav>
                 </div>
                 <div class="homepage-search-panel">
                     <!-- Search Box -->
@@ -196,9 +208,9 @@
                                     </div>
                                 </div>
                                 <!-- Active filters + results bar -->
-                                <div id="pyqResultsBar" class="pyq-results-bar mt-3" style="display:none;">
+                                <div id="pyqResultsBar" class="pyq-results-bar mt-3" role="status" aria-live="polite" style="display:none;">
                                     <div class="d-flex flex-wrap align-items-center gap-2">
-                                        <span class="results-count"><i class="fas fa-file-alt me-1"></i> <span id="pyqResultsCount">0</span> papers found</span>
+                                        <span class="results-count"><i class="fas fa-file-alt me-1" aria-hidden="true"></i> <span id="pyqResultsCount">0</span> papers found</span>
                                         <div id="activeFilterChips" class="d-flex flex-wrap gap-2"></div>
                                     </div>
                                 </div>
@@ -213,18 +225,23 @@
 
     <!-- Realtime Chat Button -->
     <div id="chatWidget" class="chat-widget">
-        <button id="chatToggleBtn" class="chat-toggle" aria-pressed="false" aria-label="Open chat" onclick="toggleChatWidget()">
-            <i class="fas fa-comments"></i>
+        <button id="chatToggleBtn" type="button" class="chat-toggle" aria-pressed="false" aria-label="Open chat" onclick="toggleChatWidget()">
+            <i class="fas fa-comments" aria-hidden="true"></i>
         </button>
     </div>
 
     <!-- Main Content -->
-    <main class="container mt-4">
+    <main id="main-content" tabindex="-1" class="container mt-4">
 
                 <section class="content-section" id="pyqs-section">
-                    <div class="section-header">
-                        <h2><i class="fas fa-file-alt"></i> Previous Year Question Papers</h2>
-                        <p class="section-description">DSMNRU PYQs only — preview, download, and request missing papers.</p>
+                    <div class="section-header section-header-with-action">
+                        <div>
+                            <h2><i class="fas fa-file-alt" aria-hidden="true"></i> Previous Year Question Papers</h2>
+                            <p class="section-description">DSMNRU PYQs only — preview, download, and request missing papers.</p>
+                        </div>
+                        <button type="button" id="refreshPyqsBtn" class="btn-cache-refresh" onclick="window.refreshArchiveCache && window.refreshArchiveCache(this)" aria-label="Refresh cached question papers list" title="Fetch latest papers">
+                            <i class="fas fa-rotate-right" aria-hidden="true"></i> <span>Refresh</span>
+                        </button>
                     </div>
 <div class="pyq-container">
     <ul class="pyq-list" id="pyqList">
@@ -238,20 +255,32 @@
                 </section>
     </main>
 
-    <!-- Request / Help bar -->
-    <section class="py-4">
+    <!-- Request / Help / Takedown bar -->
+    <section class="py-4" aria-label="Requests, broken links, and content takedowns">
         <div class="container">
-            <div class="card border-0" style="background: linear-gradient(135deg, rgba(50,184,198,0.12), rgba(15,23,42,0.6)); border: 1px solid rgba(50,184,198,0.2); border-radius: 18px;">
+            <div class="card border-0" style="background: linear-gradient(135deg, rgba(50,184,198,0.12), rgba(15,23,42,0.75)); border: 1px solid rgba(50,184,198,0.28); border-radius: 18px;">
                 <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3 p-4">
                     <div>
-                        <h3 class="h6 mb-1"><i class="fas fa-hand-paper me-2" style="color: var(--color-teal-300);"></i>Missing a PYQ?</h3>
-                        <p class="mb-0 text-muted small">Request a paper or report a broken link — we fix it fast.</p>
+                        <h3 class="h6 mb-1"><i class="fas fa-hand-paper me-2" style="color: var(--color-teal-300);" aria-hidden="true"></i>Missing a PYQ or need a takedown?</h3>
+                        <p class="mb-0 text-muted small">Request a paper, report a broken link, or submit a Copyright / Privacy Takedown request (no login required).</p>
                     </div>
                     <div class="d-flex gap-2 flex-wrap">
-                        <button class="btn btn-primary btn-sm" onclick="openRequestPyqModal()"><i class="fas fa-plus me-1"></i> Request PYQ</button>
-                        <button class="btn btn-outline-light btn-sm" onclick="openReportBrokenLinkModal()"><i class="fas fa-unlink me-1"></i> Report broken link</button>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="openRequestPyqModal()"><i class="fas fa-plus me-1" aria-hidden="true"></i> Request PYQ</button>
+                        <button type="button" class="btn btn-outline-light btn-sm" onclick="openReportBrokenLinkModal()"><i class="fas fa-unlink me-1" aria-hidden="true"></i> Report broken link</button>
+                        <button type="button" class="btn btn-outline-warning btn-sm" onclick="openTakedownModal()"><i class="fas fa-gavel me-1" aria-hidden="true"></i> Copyright / Privacy Takedown</button>
                     </div>
                 </div>
+            </div>
+
+            <!-- Subtle Voluntary Support CTA (Sygil external platform) -->
+            <div class="support-cta-card mt-3" role="region" aria-label="Voluntary community support">
+                <div class="support-cta-copy">
+                    <h3 class="support-cta-title"><i class="fas fa-mug-hot" aria-hidden="true"></i> Buy Us a Chai &mdash; Support (Voluntary)</h3>
+                    <p class="support-disclosure">DSMNRU PYQ is 100% free. Voluntary contributions via Sygil help cover domain and hosting costs. Clicking Support redirects you to Sygil (an external third-party platform governed by Sygil&#39;s own Privacy Policy and Terms).</p>
+                </div>
+                <a class="support-cta-btn" href="https://www.sygil.app/dsmnrupyq/support" target="_blank" rel="noopener noreferrer" aria-label="Support or donate voluntarily via Sygil (opens external website in a new tab)">
+                    <i class="fas fa-mug-hot" aria-hidden="true"></i> Support / Donate (Voluntary) <i class="fas fa-external-link-alt fa-xs" aria-hidden="true"></i>
+                </a>
             </div>
         </div>
     </section>
@@ -302,8 +331,8 @@
                                     </div>
                                     <div class="mb-3">
                                         <label for="uploadFile" class="form-label">PDF or Images <span class="text-danger">*</span></label>
-                                        <input type="file" class="form-control" id="uploadFile" accept=".pdf,image/*" multiple required>
-                                        <small class="form-text text-muted d-block mt-2">One PDF or multiple images (auto-merged to 1 PDF). Final PDF must be ≤10 MB.</small>
+                                        <input type="file" class="form-control" id="uploadFile" accept=".pdf,application/pdf,image/jpeg,image/png,image/webp" multiple required aria-describedby="uploadFileHelp">
+                                        <small id="uploadFileHelp" class="form-text text-muted d-block mt-2">Allowed types: PDF, JPEG, PNG, or WebP (images auto-merged to 1 PDF). Final file must be &le; 10 MB.</small>
                                         <div id="uploadFilePreview" class="upload-file-preview" style="display: none;" aria-live="polite">
                                             <div class="upload-file-preview-head">
                                                 <span id="uploadFilePreviewSummary">No files selected</span>
@@ -312,8 +341,28 @@
                                             <ul id="uploadFilePreviewList" class="upload-file-preview-list"></ul>
                                         </div>
                                     </div>
+                                    <div class="upload-prohibited-notice" role="note" aria-label="Prohibited upload guidelines">
+                                        <strong><i class="fas fa-exclamation-triangle me-1" aria-hidden="true"></i> Prohibited Uploads (IT Rules 2021):</strong>
+                                        Do <strong>not</strong> upload copyrighted textbooks/paid books, leaked or upcoming exam papers, admit cards, student IDs, personal phone numbers/roll numbers, defamatory content, or malware.
+                                    </div>
+                                    <div class="compliance-consent-box">
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox" id="uploadPrivacyConsent" required>
+                                            <label class="form-check-label" for="uploadPrivacyConsent">
+                                                I consent to DSMNRU PYQ collecting and processing my <strong>Name</strong> and <strong>Email</strong> solely to moderate this upload, send review status updates, and award <strong>+10 contributor points</strong> upon approval, as explained in the <a href="privacy.html" target="_blank" rel="noopener noreferrer">Privacy Policy</a> (if under 18, with parent/guardian consent). <span class="text-danger">*</span>
+                                            </label>
+                                        </div>
+                                    </div>
+                                    <div class="compliance-consent-box">
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox" id="uploadContentDeclaration" required>
+                                            <label class="form-check-label" for="uploadContentDeclaration">
+                                                I declare that this file is an <strong>authentic past university question paper / syllabus</strong> shared for non-commercial educational use, contains <strong>no private personal data</strong> (admit cards, roll numbers, phone numbers, or IDs), and complies with the <a href="terms.html#t-prohibited" target="_blank" rel="noopener noreferrer">Prohibited Content Rules</a>. <span class="text-danger">*</span>
+                                            </label>
+                                        </div>
+                                    </div>
                                     <button type="submit" class="btn btn-primary w-100">
-                                        <i class="fas fa-upload"></i> Upload File
+                                        <i class="fas fa-upload" aria-hidden="true"></i> Upload File
                                     </button>
                                 </form>
                                 <div id="uploadFormLockOverlay" class="upload-form-lock-overlay" aria-hidden="true">
@@ -326,11 +375,11 @@
                                     </div>
                                 </div>
                             </div>
-                            <div id="uploadStatus" class="mt-3" style="display: none;">
-                                <div class="alert alert-info" role="alert">
+                            <div id="uploadStatus" class="mt-3" style="display: none;" aria-live="polite">
+                                <div class="alert alert-info" role="status">
                                     <div id="uploadStatusMessage"></div>
                                     <div id="uploadProgress" class="progress mt-2" style="display: none;">
-                                        <div id="uploadProgressBar" class="progress-bar" role="progressbar" style="width: 0%"></div>
+                                        <div id="uploadProgressBar" class="progress-bar" role="progressbar" aria-label="Upload progress" aria-valuemin="0" aria-valuemax="100" style="width: 0%"></div>
                                     </div>
                                 </div>
                             </div>
@@ -344,16 +393,20 @@
     <!-- Footer -->
     <footer class="footer">
         <div class="footer-content">
-            <p>&copy; 2025 DSMNRU Academic Archive. Made with <i class="fas fa-heart" style="color: #e74c3c;"></i> for DSMNRU students.</p>
-            <p class="small text-muted mt-2" style="max-width:600px; margin:0 auto;">DSMNRU PYQs only • Not affiliated with DSMNRU University • Papers are contributed by students for educational use.</p>
+            <p>&copy; 2026 DSMNRU Academic Archive. Made with <i class="fas fa-heart" style="color: #f87171;" aria-hidden="true"></i> for DSMNRU students.</p>
+            <p class="footer-disclaimer"><strong>Unofficial Student Initiative:</strong> Independent, student-run academic archive &mdash; not affiliated with, endorsed by, or officially connected to Dr. Shakuntala Misra National Rehabilitation University (DSMNRU). Past question papers and syllabi are shared strictly for non-commercial educational fair dealing (Section 52, Indian Copyright Act, 1957). Rights holders may request removal via our Grievance / Takedown mechanism.</p>
+            <p class="footer-support-note">DSMNRU PYQ is 100% free. Voluntary contributions via Sygil help cover domain and hosting costs. Clicking Support redirects you to Sygil (an external third-party platform governed by Sygil&#39;s own Privacy Policy and Terms).</p>
             <nav class="footer-links" aria-label="Footer">
-                <!-- <a href="/">Home</a> -->
+                <a href="/">Home</a>
+                <a href="privacy.html">Privacy Policy</a>
+                <a href="terms.html">Terms &amp; Conditions</a>
+                <a href="privacy.html#grievance">Grievance / Takedown</a>
                 <a href="download.html">Download App</a>
-                <!-- <a href="privacy.html">Privacy Policy</a>
-                <a href="terms.html">Terms &amp; Conditions</a> -->
+                <a href="https://www.sygil.app/dsmnrupyq/support" class="footer-support-link" target="_blank" rel="noopener noreferrer">Support (Sygil)</a>
+                <button type="button" class="footer-link-btn" data-open-consent>Privacy &amp; Cookie Settings</button>
             </nav>
             <div class="social-links">
-                <a href="https://whatsapp.com/channel/0029Vat8KYICxoAmUBFMaO0t" target="_blank" title="WhatsApp" aria-label="WhatsApp"><i class="fas fa-comments"></i></a>
+                <a href="https://whatsapp.com/channel/0029Vat8KYICxoAmUBFMaO0t" target="_blank" rel="noopener noreferrer" title="WhatsApp Channel" aria-label="WhatsApp Channel (opens in a new tab)"><i class="fas fa-comments" aria-hidden="true"></i></a>
             </div>
         </div>
     </footer>
@@ -386,20 +439,21 @@
                 </div>
                 <div class="modal-body">
                     <div class="mb-3">
-                        <input type="text" id="shareLink" class="form-control" readonly>
-                        <button class="btn btn-outline-primary mt-2 w-100" id="copyLinkBtn">
-                            <i class="fas fa-copy"></i> Copy Link
+                        <label for="shareLink" class="visually-hidden">Shareable document link</label>
+                        <input type="text" id="shareLink" class="form-control" aria-label="Shareable document link" readonly>
+                        <button type="button" class="btn btn-outline-primary mt-2 w-100" id="copyLinkBtn">
+                            <i class="fas fa-copy" aria-hidden="true"></i> Copy Link
                         </button>
                     </div>
                     <div class="social-share-buttons">
-                        <a href="#" id="whatsappShare" class="btn btn-success" target="_blank">
-                            <i class="fas fa-comments"></i> WhatsApp
+                        <a href="#" id="whatsappShare" class="btn btn-success" target="_blank" rel="noopener noreferrer">
+                            <i class="fas fa-comments" aria-hidden="true"></i> WhatsApp
                         </a>
-                        <a href="#" id="telegramShare" class="btn btn-info" target="_blank">
-                            <i class="fas fa-paper-plane"></i> Telegram
+                        <a href="#" id="telegramShare" class="btn btn-info" target="_blank" rel="noopener noreferrer">
+                            <i class="fas fa-paper-plane" aria-hidden="true"></i> Telegram
                         </a>
-                        <a href="#" id="emailShare" class="btn btn-secondary" target="_blank">
-                            <i class="fas fa-envelope"></i> Email
+                        <a href="#" id="emailShare" class="btn btn-secondary" target="_blank" rel="noopener noreferrer">
+                            <i class="fas fa-envelope" aria-hidden="true"></i> Email
                         </a>
                     </div>
                 </div>
@@ -539,9 +593,17 @@
                             <label for="signupConfirmPassword" class="form-label">Confirm Password</label>
                             <input type="password" class="form-control" id="signupConfirmPassword" placeholder="Confirm your password" required>
                         </div>
-                        <div id="signupError" class="alert alert-danger" style="display: none;"></div>
+                        <div class="compliance-consent-box">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="signupPrivacyConsent" required>
+                                <label class="form-check-label" for="signupPrivacyConsent">
+                                    I consent to DSMNRU PYQ using my <strong>Email</strong> to create and secure my account, sync saved items/comments, and track <strong>+10 contributor points</strong> per approved upload, per the <a href="privacy.html" target="_blank" rel="noopener noreferrer">Privacy Policy</a> and <a href="terms.html" target="_blank" rel="noopener noreferrer">Terms &amp; Conditions</a>. If under 18, I confirm parent/guardian consent. <span class="text-danger">*</span>
+                                </label>
+                            </div>
+                        </div>
+                        <div id="signupError" class="alert alert-danger" role="alert" aria-live="assertive" style="display: none;"></div>
                         <button type="submit" class="btn btn-primary w-100">
-                            <i class="fas fa-user-plus"></i> Create Account
+                            <i class="fas fa-user-plus" aria-hidden="true"></i> Create Account
                         </button>
                     </form>
                     <div class="my-3 d-flex align-items-center gap-2">
@@ -594,19 +656,34 @@
                             <input type="text" class="form-control" id="profileCourse" required>
                         </div>
                         <div class="mb-3">
-                            <label for="profilePhone" class="form-label">Phone Number</label>
-                            <input type="tel" class="form-control" id="profilePhone" placeholder="Enter your phone number" required>
+                            <label for="profilePhone" class="form-label">Phone Number <span class="text-muted small">(optional)</span></label>
+                            <input type="tel" class="form-control" id="profilePhone" placeholder="Optional &mdash; not required" aria-describedby="profilePhoneHelp">
+                            <small id="profilePhoneHelp" class="form-text text-muted">Data minimization (DPDP Act): phone number is optional and never shown publicly.</small>
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Account Created</label>
                             <p id="profileCreatedDate" class="form-control-plaintext"></p>
                         </div>
-                        <div id="profileError" class="alert alert-danger" style="display: none;"></div>
-                        <div id="profileSuccess" class="alert alert-success" style="display: none;"></div>
+                        <div id="profileError" class="alert alert-danger" role="alert" aria-live="assertive" style="display: none;"></div>
+                        <div id="profileSuccess" class="alert alert-success" role="status" aria-live="polite" style="display: none;"></div>
                         <button type="submit" class="btn btn-primary w-100">
-                            <i class="fas fa-save"></i> Save Changes
+                            <i class="fas fa-save" aria-hidden="true"></i> Save Changes
                         </button>
                     </form>
+
+                    <!-- DPDP Data Principal Rights -->
+                    <div class="data-rights-panel" role="region" aria-label="Your data and privacy rights">
+                        <h6><i class="fas fa-user-shield me-1" aria-hidden="true"></i> Your Data &amp; Privacy Rights (DPDP Act)</h6>
+                        <p class="data-rights-desc">Download a JSON copy of your profile, contributor points, submissions, comments, and consent record, or permanently delete your account and erase personal data.</p>
+                        <div class="data-rights-actions">
+                            <button type="button" class="btn btn-outline-info btn-sm" onclick="exportMyUserData()">
+                                <i class="fas fa-file-export me-1" aria-hidden="true"></i> Export My Data (JSON)
+                            </button>
+                            <button type="button" class="btn btn-outline-danger btn-sm" onclick="deleteAccountConfirm()">
+                                <i class="fas fa-trash-alt me-1" aria-hidden="true"></i> Delete Account &amp; Erase My Data
+                            </button>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -652,12 +729,27 @@
                         </button>
                     </div>
                     <div class="settings-section">
-                        <h6 class="mb-3"><i class="fas fa-bell"></i> Notifications</h6>
+                        <h6 class="mb-3"><i class="fas fa-bell" aria-hidden="true"></i> Notifications</h6>
                         <div class="form-check">
-                            <input class="form-check-input" type="checkbox" id="emailNotifications" checked>
+                            <input class="form-check-input" type="checkbox" id="emailNotifications">
                             <label class="form-check-label" for="emailNotifications">
-                                Email Notifications for new PYQs
+                                Email Notifications for new PYQs (opt-in)
                             </label>
+                        </div>
+                    </div>
+                    <div class="data-rights-panel" role="region" aria-label="Privacy, consent, and data principal rights">
+                        <h6><i class="fas fa-user-shield me-1" aria-hidden="true"></i> Privacy &amp; Data Rights (DPDP Act)</h6>
+                        <p class="data-rights-desc">Manage cookie/storage consent or exercise your right to access and erase your personal data.</p>
+                        <div class="data-rights-actions">
+                            <button type="button" class="btn btn-outline-light btn-sm" data-open-consent>
+                                <i class="fas fa-sliders-h me-1" aria-hidden="true"></i> Privacy &amp; Cookie Settings
+                            </button>
+                            <button type="button" class="btn btn-outline-info btn-sm" onclick="exportMyUserData()">
+                                <i class="fas fa-file-export me-1" aria-hidden="true"></i> Export My Data (JSON)
+                            </button>
+                            <button type="button" class="btn btn-outline-danger btn-sm" onclick="deleteAccountConfirm()">
+                                <i class="fas fa-trash-alt me-1" aria-hidden="true"></i> Delete Account &amp; Erase My Data
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -698,47 +790,56 @@
         </div>
     </div>
 
-    <!-- Email Verification Modal -->
-    <div class="modal fade" id="emailVerificationModal" tabindex="-1" aria-labelledby="emailVerificationModalLabel" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+    <!-- Email Verification Modal (dismissible — browsing/searching PYQs stays free) -->
+    <div class="modal fade" id="emailVerificationModal" tabindex="-1" aria-labelledby="emailVerificationModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header bg-warning">
-                    <h5 class="modal-title" id="emailVerificationModalLabel">
-                        <i class="fas fa-envelope"></i> Verify Your Email
+                    <h5 class="modal-title" id="emailVerificationModalLabel" style="color: #0f172a;">
+                        <i class="fas fa-envelope" aria-hidden="true"></i> Verify Your Email
                     </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" data-action="dismiss-verification" onclick="dismissEmailVerificationPrompt(event)" aria-label="Close and continue browsing"></button>
                 </div>
                 <div class="modal-body">
                     <div class="text-center mb-4">
                         <div style="font-size: 3rem; color: #ffc107; margin-bottom: 1rem;">
-                            <i class="fas fa-exclamation-circle"></i>
+                            <i class="fas fa-envelope-open-text" aria-hidden="true"></i>
                         </div>
-                        <h6 class="mb-2">Email Verification Required</h6>
-                        <p class="text-muted mb-3">
+                        <h6 class="mb-2">Verify Email for Account Features</h6>
+                        <p class="text-muted mb-2">
                             We've sent a verification email to <strong id="verificationEmail"></strong>
+                        </p>
+                        <p class="small text-muted mb-0">
+                            Verification is only needed for saving profile details, linking contributor rewards, or posting comments. You can dismiss this window to browse, search, and download PYQs free.
                         </p>
                     </div>
                     <div class="alert alert-info">
                         <p class="mb-0">
-                            <i class="fas fa-info-circle"></i> 
+                            <i class="fas fa-info-circle" aria-hidden="true"></i>
                             <strong>Next Steps:</strong>
                         </p>
                         <ol class="mb-0 mt-2" style="padding-left: 1.5rem;">
                             <li>Check your email inbox (and spam folder)</li>
                             <li>Click the verification link in the email</li>
-                            <li>Return here and click "Verified"</li>
+                            <li>Return here and click "I Verified"</li>
                         </ol>
                     </div>
                 </div>
-                <div class="modal-footer gap-2">
-                    <button type="button" class="btn btn-outline-danger btn-sm" onclick="logoutAndChangeEmail()">
-                        <i class="fas fa-sign-out-alt"></i> Use Different Email
+                <div class="modal-footer flex-wrap justify-content-between gap-2">
+                    <button type="button" class="btn btn-link btn-sm text-decoration-none" data-bs-dismiss="modal" data-action="dismiss-verification" onclick="dismissEmailVerificationPrompt(event)">
+                        Continue browsing free
                     </button>
-                    <button type="button" class="btn btn-outline-secondary" id="resendVerificationBtn" onclick="resendVerificationEmail()">
-                        <i class="fas fa-redo"></i> Resend
-                    </button>
-                    <button type="button" class="btn btn-primary" onclick="checkEmailVerification()">
-                        <i class="fas fa-check-circle"></i> Verified
-                    </button>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-outline-danger btn-sm" id="useDifferentEmailBtn" data-action="use-different-email" onclick="logoutAndChangeEmail(event)">
+                            <i class="fas fa-sign-out-alt" aria-hidden="true"></i> Use different email
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="resendVerificationBtn" data-action="resend-verification" onclick="resendVerificationEmail(event)">
+                            <i class="fas fa-redo" aria-hidden="true"></i> Resend
+                        </button>
+                        <button type="button" class="btn btn-primary btn-sm" data-action="check-verification" onclick="checkEmailVerification(event)">
+                            <i class="fas fa-check-circle" aria-hidden="true"></i> I Verified
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -787,36 +888,66 @@
         </div>
     </div>
 
-    <!-- Report Broken Link Modal -->
+    <!-- Report Broken Link / Copyright & Privacy Takedown Modal -->
     <div class="modal fade" id="reportBrokenLinkModal" tabindex="-1" aria-labelledby="reportBrokenLinkModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title" id="reportBrokenLinkModalLabel"><i class="fas fa-unlink me-2"></i> Report Broken Link</h5>
+                    <h5 class="modal-title" id="reportBrokenLinkModalLabel"><i class="fas fa-unlink me-2" aria-hidden="true"></i> Report Issue / Takedown</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
-                    <p class="small text-muted">Help us fix it quickly. Tell us which paper link is broken.</p>
+                    <p class="small text-muted">Report a broken link or file a Copyright / Privacy Takedown notice (IT Rules 2021). <strong>No login required.</strong></p>
+                    <div id="reportTakedownSlaNotice" class="takedown-sla-notice" role="note" style="display:none;">
+                        <strong><i class="fas fa-gavel me-1" aria-hidden="true"></i> Statutory Takedown &amp; Grievance SLA:</strong>
+                        Acknowledged within <strong>24 hours</strong>. Urgent privacy/copyright takedowns actioned within <strong>24&ndash;72 hours</strong>; all other grievances resolved within <strong>15 days</strong>. Direct Grievance Officer email: <a href="mailto:contact@dsmnrupyq.lovie.me">contact@dsmnrupyq.lovie.me</a>.
+                    </div>
                     <form id="reportBrokenLinkForm">
                         <div class="mb-3">
-                            <label for="reportTitle" class="form-label">Paper Title <span class="text-danger">*</span></label>
+                            <label for="reportCategory" class="form-label">Report Type <span class="text-danger">*</span></label>
+                            <select class="form-select" id="reportCategory" required>
+                                <option value="broken_link">Broken Link / Wrong Paper</option>
+                                <option value="copyright_takedown">Copyright Takedown Request (Copyright Act Sec. 52)</option>
+                                <option value="privacy_takedown">Privacy / Personal Data Takedown (PII / Admit Card / Roll No.)</option>
+                                <option value="prohibited_content">Prohibited Content / Leaked Exam Paper (IT Rules 2021)</option>
+                                <option value="grievance">General Grievance / Data Rights Request</option>
+                            </select>
+                        </div>
+                        <div class="mb-3" id="reportComplainantGroup" style="display:none;">
+                            <label for="reportComplainantName" class="form-label">Your Name / Organization <span class="text-muted small">(optional)</span></label>
+                            <input type="text" class="form-control" id="reportComplainantName" placeholder="e.g. Rights holder, student, or authorized representative">
+                        </div>
+                        <div class="mb-3">
+                            <label for="reportTitle" class="form-label">Paper Title / Subject <span class="text-danger">*</span></label>
                             <input type="text" class="form-control" id="reportTitle" placeholder="e.g. B.Tech 3rd Sem DBMS 2023" required>
                         </div>
                         <div class="mb-3">
-                            <label for="reportCourse" class="form-label">Course <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control" id="reportCourse" placeholder="e.g. B.Tech / B.A." required>
+                            <label for="reportCourse" class="form-label">Course <span class="text-muted small">(optional for grievances)</span></label>
+                            <input type="text" class="form-control" id="reportCourse" placeholder="e.g. B.Tech / B.A.">
                         </div>
                         <div class="mb-3">
-                            <label for="reportDetails" class="form-label">What is broken? <span class="text-danger">*</span></label>
-                            <textarea class="form-control" id="reportDetails" rows="3" placeholder="Link doesn't open / Wrong paper / PDF not loading" required></textarea>
+                            <label for="reportPaperUrl" class="form-label">Document / Page URL <span class="text-muted small">(optional)</span></label>
+                            <input type="url" class="form-control" id="reportPaperUrl" placeholder="https://dsmnru-pyq.netlify.app/pyq/...">
                         </div>
                         <div class="mb-3">
-                            <label for="reportEmail" class="form-label">Your Email (optional)</label>
-                            <input type="email" class="form-control" id="reportEmail" placeholder="For follow-up">
+                            <label for="reportDetails" class="form-label">Details / Grounds for Report or Removal <span class="text-danger">*</span></label>
+                            <textarea class="form-control" id="reportDetails" rows="3" placeholder="Describe the broken link, copyright ownership/basis, or personal data requiring removal" required></textarea>
                         </div>
-                        <div id="reportBrokenLinkError" class="alert alert-danger" style="display:none;"></div>
-                        <div id="reportBrokenLinkSuccess" class="alert alert-success" style="display:none;"></div>
-                        <button type="submit" class="btn btn-primary w-100"><i class="fas fa-paper-plane me-2"></i> Submit Report</button>
+                        <div class="mb-3">
+                            <label for="reportEmail" id="reportEmailLabel" class="form-label">Your Email (optional)</label>
+                            <input type="email" class="form-control" id="reportEmail" placeholder="For acknowledgement &amp; status updates">
+                        </div>
+                        <div class="compliance-consent-box">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="reportPrivacyConsent" required>
+                                <label class="form-check-label" for="reportPrivacyConsent">
+                                    I consent to DSMNRU PYQ using my details and email solely to investigate this report/takedown request and send statutory updates under our <a href="privacy.html" target="_blank" rel="noopener noreferrer">Privacy Policy</a>. <span class="text-danger">*</span>
+                                </label>
+                            </div>
+                        </div>
+                        <div id="reportBrokenLinkError" class="alert alert-danger" role="alert" aria-live="assertive" style="display:none;"></div>
+                        <div id="reportBrokenLinkSuccess" class="alert alert-success" role="status" aria-live="polite" style="display:none;"></div>
+                        <button type="submit" class="btn btn-primary w-100"><i class="fas fa-paper-plane me-2" aria-hidden="true"></i> Submit Report / Notice</button>
                     </form>
                 </div>
             </div>
@@ -828,7 +959,7 @@
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title" id="requestPyqModalLabel"><i class="fas fa-plus-circle me-2"></i> Request a PYQ</h5>
+                    <h5 class="modal-title" id="requestPyqModalLabel"><i class="fas fa-plus-circle me-2" aria-hidden="true"></i> Request a PYQ</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
@@ -860,9 +991,17 @@
                             <label for="requestEmail2" class="form-label">Your Email (optional, for notification)</label>
                             <input type="email" class="form-control" id="requestEmail2" placeholder="you@example.com">
                         </div>
-                        <div id="requestPyqError" class="alert alert-danger" style="display:none;"></div>
-                        <div id="requestPyqSuccess" class="alert alert-success" style="display:none;"></div>
-                        <button type="submit" class="btn btn-primary w-100"><i class="fas fa-bell me-2"></i> Request PYQ</button>
+                        <div class="compliance-consent-box">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="requestPrivacyConsent" required>
+                                <label class="form-check-label" for="requestPrivacyConsent">
+                                    I consent to DSMNRU PYQ recording this paper request and (if provided) using my <strong>Email</strong> solely to notify me about request updates, per the <a href="privacy.html" target="_blank" rel="noopener noreferrer">Privacy Policy</a>. <span class="text-danger">*</span>
+                                </label>
+                            </div>
+                        </div>
+                        <div id="requestPyqError" class="alert alert-danger" role="alert" aria-live="assertive" style="display:none;"></div>
+                        <div id="requestPyqSuccess" class="alert alert-success" role="status" aria-live="polite" style="display:none;"></div>
+                        <button type="submit" class="btn btn-primary w-100"><i class="fas fa-bell me-2" aria-hidden="true"></i> Request PYQ</button>
                     </form>
                 </div>
             </div>
@@ -873,8 +1012,11 @@
     <script>
         window.DSMNRU_API_URL = "https://dsmnru-pyq-api.kush210431-cloudflare.workers.dev";
     </script>
+    <script defer src="/consent.js"></script>
     <script defer src="points.js"></script>
     <script defer src="/document-types.js"></script>
+    <script defer src="pdf-utils.js?v=1"></script>
     <script defer src="script.js?v=documents-1"></script>
+    <script defer src="/support-popup.js"></script>
 </body>
 </html>

@@ -444,7 +444,7 @@ const env = {
     client_email: 'test@dsmnru-data.iam.gserviceaccount.com',
     client_id: '123',
   }),
-  ALLOWED_ORIGINS: 'http://localhost:8000,https://dsmnru-pyq.netlify.app',
+  ALLOWED_ORIGINS: 'https://dsmnru-pyq.email,https://dsmnru-pyq.netlify.app',
   RESEND_API_KEY: TEST_RESEND_KEY,
   ADMIN_EMAIL: TEST_ADMIN_EMAIL,
 };
@@ -653,16 +653,33 @@ console.log('8. Homepage + stats');
   check('stats totalPyqs = 311', data2 && data2.totalPyqs === 311);
 }
 
-// 9. CORS
+// 9. CORS & Security Headers (strict origin allowlist)
 console.log('9. CORS');
 {
   const res = await request('/api/pyqs?limit=5', { origin: 'https://dsmnru-pyq.netlify.app' });
-  check('CORS allows production origin',
+  check('CORS allows Netlify production origin',
     res.headers.get('Access-Control-Allow-Origin') === 'https://dsmnru-pyq.netlify.app');
+  check('Security headers present on API response',
+    res.headers.get('X-Content-Type-Options') === 'nosniff'
+      && res.headers.get('X-Frame-Options') === 'DENY'
+      && res.headers.get('Referrer-Policy') === 'strict-origin-when-cross-origin'
+      && !!res.headers.get('Permissions-Policy'));
+
+  const resDomain = await request('/api/pyqs?limit=5', { origin: 'https://dsmnru-pyq.email' });
+  check('CORS allows custom production origin (dsmnru-pyq.email)',
+    resDomain.headers.get('Access-Control-Allow-Origin') === 'https://dsmnru-pyq.email');
 
   const res2 = await request('/api/pyqs?limit=5', { origin: 'https://evil.example.com' });
-  check('CORS header present for other origins',
-    !!res2.headers.get('Access-Control-Allow-Origin'));
+  check('CORS omits Access-Control-Allow-Origin for untrusted origins',
+    res2.headers.get('Access-Control-Allow-Origin') === null);
+
+  const evilPreflight = await request('/api/pyqs', {
+    method: 'OPTIONS',
+    origin: 'https://evil.example.com',
+    headers: { 'Access-Control-Request-Method': 'GET' },
+  });
+  check('CORS preflight rejects untrusted origins with 403',
+    evilPreflight.status === 403 && evilPreflight.headers.get('Access-Control-Allow-Origin') === null);
 
   const preflight = await request('/api/invalidate', {
     method: 'OPTIONS',

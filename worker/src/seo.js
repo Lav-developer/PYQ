@@ -65,6 +65,36 @@ function indexValue(indexItem, key, documentValue) {
 }
 
 /**
+ * Format a strictly public contributor label ("Name {Course}" or "Name").
+ * Never emits raw email addresses or private identifiers into SSR HTML.
+ */
+function formatPublicContributor(document) {
+  if (!document || typeof document !== 'object') return '';
+  const rawName = text(
+    document.contributorDisplayName
+    || document.contributorName
+    || document.studentName
+    || document.uploadedByName
+    || document.uploadedBy
+  ).replace(/\s+/g, ' ');
+  if (!rawName || rawName.includes('@')) return '';
+
+  const match = rawName.match(/^([^{}]+?)\s*\{([^{}]*)\}\s*$/);
+  const baseName = match ? text(match[1]) : rawName.replace(/[{}]/g, '').trim();
+  if (!baseName) return '';
+
+  const rawCourse = text(
+    (match && match[2])
+    || document.contributorCourse
+    || document.studentCourse
+  ).replace(/[{}]/g, '').replace(/\s+/g, ' ').trim();
+  const safeCourse = rawCourse && rawCourse.toLowerCase() !== 'general' && !rawCourse.includes('@')
+    ? rawCourse
+    : '';
+  return safeCourse ? `${baseName} {${safeCourse}}` : baseName;
+}
+
+/**
  * Keep SEO fields tied to the compact index: it carries exactly the public
  * title/metadata fields that may enter server-rendered markup, while the
  * per-item document is used for identity and current public-state validation.
@@ -76,6 +106,7 @@ export function createSeoPaper(indexItem, document, { seoVariant = 0 } = {}) {
   const session = indexValue(indexItem, 'se', document && document.session);
   const branch = indexValue(indexItem, 'b', document && document.branch);
   const subject = indexValue(indexItem, 'su', document && document.subject);
+  const contributor = formatPublicContributor(document);
   const views = Number(indexItem && indexItem.v);
   const createdAt = Number(indexItem && indexItem.ts);
 
@@ -89,6 +120,7 @@ export function createSeoPaper(indexItem, document, { seoVariant = 0 } = {}) {
     session,
     branch,
     subject,
+    contributor,
     views: Number.isFinite(views) && views >= 0 ? Math.floor(views) : 0,
     createdAt: Number.isFinite(createdAt) && createdAt > 0 ? createdAt : 0,
     seoVariant: Number.isInteger(Number(seoVariant)) && Number(seoVariant) > 1
@@ -124,7 +156,7 @@ export function buildSeoDescription(paper) {
   const context = details.length ? ` for ${details.join(', ')}` : '';
   const displayTitle = seoDisplayTitle(paper);
   return truncate(
-    `Download ${displayTitle}, a DSMNRU previous year question paper${context}. View paper details, related PYQs, and member preview and download options.`,
+    `Download ${displayTitle}, a DSMNRU previous year question paper${context}. Free instant PDF preview, direct download, and related PYQs — no login required.`,
     160
   );
 }
@@ -148,9 +180,10 @@ function metadataRows(paper) {
 
   if (paper.subject) rows.push(['Subject', paper.subject]);
   if (paper.branch) rows.push(['Branch', paper.branch]);
+  if (paper.contributor) rows.push(['Contributor', paper.contributor]);
 
   const visibleRows = readDocumentType(paper.type) === 'pyq' ? rows : rows.filter(([label]) =>
-    label === 'Type' || (label === 'Session / Year' ? paper.session : paper[label.toLowerCase()]));
+    label === 'Type' || label === 'Contributor' || (label === 'Session / Year' ? paper.session : paper[label.toLowerCase()]));
   return visibleRows.map(([label, value]) => (
     `<li><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></li>`
   )).join('');
@@ -265,6 +298,7 @@ function jsonLd(paper, canonicalUrl) {
   if (paper.course) resource.educationalLevel = paper.course;
   if (paper.subject) resource.about = { '@type': 'Thing', name: paper.subject };
   if (paper.semester) resource.temporalCoverage = `${paper.semester} semester`;
+  if (paper.contributor) resource.contributor = { '@type': 'Person', name: paper.contributor };
   if (paper.session) resource.keywords = [paper.course, paper.semester, paper.session, paper.subject, paper.branch]
     .filter(Boolean)
     .join(', ');
@@ -302,10 +336,11 @@ function serverRenderedContent(paper, relatedItems) {
       <div class="paper-kicker"><i class="fas fa-file-pdf"></i> <span>${escapeHtml(kicker || 'PYQ')}</span></div>
       <h1 class="paper-title" id="seoPaperTitle">${escapeHtml(paper.title)}</h1>
       <div class="paper-meta-row">
-        ${paper.course || readDocumentType(paper.type) === 'pyq' ? `<span class="meta-pill"><i class="fas fa-graduation-cap"></i> ${escapeHtml(paper.course || 'General')}</span>` : ''}
-        ${paper.semester ? `<span class="meta-pill"><i class="fas fa-layer-group"></i> ${escapeHtml(paper.semester)}</span>` : ''}
-        ${paper.session ? `<span class="meta-pill session"><i class="fas fa-calendar"></i> ${escapeHtml(paper.session)}</span>` : ''}
-        ${paper.branch ? `<span class="meta-pill"><i class="fas fa-code-branch"></i> ${escapeHtml(paper.branch)}</span>` : ''}
+        ${paper.course || readDocumentType(paper.type) === 'pyq' ? `<span class="meta-pill"><i class="fas fa-graduation-cap" aria-hidden="true"></i> ${escapeHtml(paper.course || 'General')}</span>` : ''}
+        ${paper.semester ? `<span class="meta-pill"><i class="fas fa-layer-group" aria-hidden="true"></i> ${escapeHtml(paper.semester)}</span>` : ''}
+        ${paper.session ? `<span class="meta-pill session"><i class="fas fa-calendar" aria-hidden="true"></i> ${escapeHtml(paper.session)}</span>` : ''}
+        ${paper.branch ? `<span class="meta-pill"><i class="fas fa-code-branch" aria-hidden="true"></i> ${escapeHtml(paper.branch)}</span>` : ''}
+        ${paper.contributor ? `<span class="meta-pill contributor"><i class="fas fa-user-check" aria-hidden="true"></i> ${escapeHtml(paper.contributor)}</span>` : ''}
       </div>
       <p class="paper-submeta">${escapeHtml(details)}</p>
     </div>
@@ -316,7 +351,7 @@ function serverRenderedContent(paper, relatedItems) {
     </div>
     <div class="paper-actions-bar">
       <a href="/" class="btn-paper btn-paper-primary"><i class="fas fa-arrow-left"></i> Browse All PYQs</a>
-      <span class="paper-submeta">Sign in to preview and download this paper.</span>
+      <span class="paper-submeta">Free preview and download — no login required.</span>
     </div>
   </section>${relatedMarkup(relatedItems)}`;
 }
@@ -389,6 +424,7 @@ export function renderSeoPaperHtml(template, paper, slug, relatedItems = []) {
       session: paper.session,
       subject: paper.subject,
       branch: paper.branch,
+      contributor: paper.contributor,
       views: paper.views,
       seoVariant: paper.seoVariant,
     })};`,
@@ -413,20 +449,95 @@ export function renderSeoPaperHtml(template, paper, slug, relatedItems = []) {
   html = replaceElementContent(html, 'h1', 'paperTitle', escapeHtml(paper.title));
   html = replaceWholeElement(html, 'section', 'seoPaperContent', serverRenderedContent(paper, relatedItems));
   html = replaceAttribute(html, 'div', 'paperLoading', 'style', 'display:none;');
+  // On /pyq/<slug>, ensure relative nav/footer/legal links resolve at the site root.
+  html = html.replace(
+    /href="(download\.html|contributors\.html|tools\.html|links\.html|privacy\.html(?:#[^"]*)?|terms\.html(?:#[^"]*)?)"/gi,
+    'href="/$1"'
+  );
   return html;
 }
 
 function basicSeoPage({ title, description, robots, heading, message, status }) {
   return new Response(`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escapeHtml(title)}</title><meta name="description" content="${escapeHtml(description)}"><meta name="robots" content="${robots}">
-<link rel="canonical" href="${PUBLIC_SITE_ORIGIN}/"><link rel="stylesheet" href="${PUBLIC_SITE_ORIGIN}/styles.css"></head>
-<body><main class="container paper-page"><section class="paper-error"><i class="fas fa-folder-open"></i><h1 style="color:#f8fafc; margin:8px 0;">${escapeHtml(heading)}</h1><p style="color:rgba(203,213,225,0.72);">${escapeHtml(message)}</p><a href="/" class="btn-paper btn-paper-primary">Browse All PYQs</a></section></main></body></html>`, {
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${escapeHtml(title)}</title>
+  <meta name="description" content="${escapeHtml(description)}">
+  <meta name="robots" content="${robots}">
+  <meta name="theme-color" content="#0f172a">
+  <link rel="canonical" href="${PUBLIC_SITE_ORIGIN}/">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a href="#main-content" class="skip-to-content">Skip to main content</a>
+  <header class="header-container site-sticky-header paper-compact-header">
+    <div class="container">
+      <div class="header-content">
+        <div class="header-top">
+          <h1><a href="/" class="header-brand-link" style="color:inherit;text-decoration:none;"><i class="fas fa-graduation-cap" aria-hidden="true"></i> DSMNRU Archive</a></h1>
+          <div class="header-controls">
+            <button type="button" class="btn-theme-toggle" data-theme-toggle aria-pressed="false" aria-label="Switch to light theme">
+              <i class="fas fa-sun" aria-hidden="true"></i>
+              <span class="theme-toggle-label">Light</span>
+            </button>
+          </div>
+        </div>
+        <div class="page-nav-sticky-wrap">
+          <nav class="page-nav" aria-label="Site sections">
+            <a class="page-nav-link" href="/"><i class="fas fa-file-alt" aria-hidden="true"></i> PYQs</a>
+            <a class="page-nav-link" href="/#upload-section"><i class="fas fa-cloud-upload-alt" aria-hidden="true"></i> Upload</a>
+            <a class="page-nav-link" href="/contributors.html"><i class="fas fa-users" aria-hidden="true"></i> Contributors</a>
+            <a class="page-nav-link" href="/tools.html"><i class="fas fa-tools" aria-hidden="true"></i> Tools</a>
+            <a class="page-nav-link" href="/links.html"><i class="fas fa-link" aria-hidden="true"></i> Links</a>
+            <a class="page-nav-link" href="/download.html"><i class="fas fa-download" aria-hidden="true"></i> Download App</a>
+            <a class="page-nav-link page-nav-support" href="https://www.sygil.app/dsmnrupyq/support" target="_blank" rel="noopener noreferrer" aria-label="Support or donate voluntarily via Sygil (opens in a new tab)"><i class="fas fa-mug-hot" aria-hidden="true"></i> Support (Voluntary)</a>
+          </nav>
+        </div>
+      </div>
+    </div>
+  </header>
+  <main id="main-content" tabindex="-1" class="container paper-page" style="max-width:900px;margin:2rem auto;padding:0 1rem;">
+    <section class="paper-error" style="padding:2.5rem 1.5rem;text-align:center;border-radius:22px;">
+      <i class="fas fa-folder-open" aria-hidden="true" style="font-size:2.5rem;color:#fb7185;margin-bottom:0.75rem;"></i>
+      <h2 style="margin:0.5rem 0;">${escapeHtml(heading)}</h2>
+      <p style="max-width:520px;margin:0 auto 1.25rem;opacity:0.86;">${escapeHtml(message)}</p>
+      <div style="display:flex;gap:0.75rem;justify-content:center;flex-wrap:wrap;">
+        <a href="/" class="page-nav-link active"><i class="fas fa-arrow-left" aria-hidden="true"></i> Browse All PYQs</a>
+        <a href="/#upload-section" class="page-nav-link"><i class="fas fa-cloud-upload-alt" aria-hidden="true"></i> Upload Missing PYQ</a>
+      </div>
+    </section>
+  </main>
+  <footer class="footer">
+    <div class="container">
+      <p class="footer-copy">&copy; 2026 DSMNRU Academic Archive &middot; Unofficial student-run educational repository (not affiliated with DSMNRU).</p>
+      <nav class="footer-legal-links" aria-label="Legal and compliance">
+        <a href="/privacy.html">Privacy Policy</a>
+        <a href="/terms.html">Terms &amp; Conditions</a>
+        <a href="/privacy.html#grievance">Grievance / Takedown</a>
+        <a href="/download.html">Download App</a>
+        <a href="https://www.sygil.app/dsmnrupyq/support" target="_blank" rel="noopener noreferrer">Support (Sygil)</a>
+        <button type="button" class="footer-link-btn" data-open-consent>Privacy &amp; Cookie Settings</button>
+      </nav>
+    </div>
+  </footer>
+  <script defer src="/consent.js"></script>
+  <script defer src="/support-popup.js"></script>
+</body>
+</html>`, {
     status,
     headers: {
       'Content-Type': 'text/html; charset=UTF-8',
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+      'Permissions-Policy': 'geolocation=(), microphone=(), camera=(), payment=(), usb=()',
       'X-Robots-Tag': robots,
     },
   });
@@ -462,7 +573,11 @@ export function renderSitemapXml(index) {
   const staticUrls = [
     { loc: `${PUBLIC_SITE_ORIGIN}/`, changefreq: 'daily', priority: '1.0' },
     { loc: `${PUBLIC_SITE_ORIGIN}/contributors.html`, changefreq: 'weekly', priority: '0.6' },
+    { loc: `${PUBLIC_SITE_ORIGIN}/tools.html`, changefreq: 'monthly', priority: '0.5' },
     { loc: `${PUBLIC_SITE_ORIGIN}/links.html`, changefreq: 'monthly', priority: '0.5' },
+    { loc: `${PUBLIC_SITE_ORIGIN}/download.html`, changefreq: 'monthly', priority: '0.6' },
+    { loc: `${PUBLIC_SITE_ORIGIN}/privacy.html`, changefreq: 'yearly', priority: '0.3' },
+    { loc: `${PUBLIC_SITE_ORIGIN}/terms.html`, changefreq: 'yearly', priority: '0.3' },
   ];
 
   const pyqUrls = ((index && index.items) || [])

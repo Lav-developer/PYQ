@@ -17,8 +17,8 @@ id = "2ed47415f9df497ab26bcb50d5478323"
 # ─── Plaintext Variables ──────────────────────────────────────────
 [vars]
 FIREBASE_PROJECT_ID = "dsmnru-data"
-# Comma-separated list of allowed CORS origins
-ALLOWED_ORIGINS = "http://localhost:8000,http://localhost:5000,http://localhost:3000,https://dsmnru-pyq.netlify.app,https://lav-developer.github.io"
+# Comma-separated list of allowed CORS origins (strict allowlist)
+ALLOWED_ORIGINS = "https://dsmnru-pyq.email,https://dsmnru-pyq.netlify.app"
 
 # ─── Secrets (set via CLI, NEVER commit) ──────────────────────────
 #   npx wrangler secret put FIREBASE_SERVICE_ACCOUNT_JSON

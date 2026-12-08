@@ -570,3 +570,82 @@ export async function sendRejectedEmail(data) {
   }
   return { configured: isEmailConfigured(), result };
 }
+
+/**
+ * 5. Grievance / Takedown Acknowledgement (IT Rules 2021 Rule 3(2) & DPDP Act)
+ *    Sent immediately on receipt of a copyright/privacy takedown or grievance.
+ */
+export function grievanceAcknowledgementEmailTemplate(data) {
+  const ref = escapeEmailHtml(data.referenceId || 'Pending');
+  const title = escapeEmailHtml(data.title || 'Reported item');
+  const typeLabel = escapeEmailHtml(data.typeLabel || 'Grievance / Takedown Request');
+  const subject = `[Acknowledgement ${data.referenceId || ''}] ${data.typeLabel || 'Grievance / Takedown'} — DSMNRU PYQ`.trim();
+
+  const bodyHtml = `
+                ${paragraph('Hello,')}
+                ${paragraph(`This is an automated acknowledgement that the Grievance Officer inbox for <strong>DSMNRU Academic Archive</strong> has received your <strong>${typeLabel}</strong>.`)}
+                ${renderDetailRows([
+                  { label: 'Reference ID', value: `<code>${ref}</code>` },
+                  { label: 'Category', value: typeLabel },
+                  { label: 'Subject / Paper', value: title },
+                  ...(data.paperUrl ? [{ label: 'Reference URL', value: escapeEmailHtml(data.paperUrl) }] : []),
+                ])}
+                ${paragraph('<strong>Statutory Timelines (IT Rules 2021):</strong> Complaints are acknowledged within <strong>24 hours</strong>. Urgent privacy/personal-data and copyright takedown requests are reviewed within <strong>24–72 hours</strong>, and all grievances are resolved within <strong>15 days</strong>.')}
+                ${paragraph('If you need to share supporting documentation, simply reply to this email quoting your Reference ID.')}`;
+
+  const text = [
+    'Hello,',
+    '',
+    `DSMNRU Academic Archive has received your ${data.typeLabel || 'Grievance / Takedown Request'}.`,
+    `Reference ID: ${data.referenceId || 'Pending'}`,
+    `Subject / Paper: ${data.title || 'Reported item'}`,
+    data.paperUrl ? `Reference URL: ${data.paperUrl}` : '',
+    '',
+    'Timelines (IT Rules 2021): Acknowledged within 24 hours; urgent privacy/copyright takedowns reviewed within 24-72 hours; standard resolution within 15 days.',
+    'Reply to this email with your Reference ID if you have supporting documents.',
+    '',
+    '— Grievance Officer, DSMNRU Academic Archive',
+  ].filter((line) => line !== '').join('\n');
+
+  return { subject, html: renderEmailShell({ heading: 'Grievance / Takedown Request Received', bodyHtml }), text };
+}
+
+/** Best-effort acknowledgement to complainant + alert to ADMIN_EMAIL. */
+export async function sendGrievanceNotificationEmails(data) {
+  if (!isEmailConfigured()) {
+    return { configured: false, complainant: { ok: false, reason: 'not_configured' }, admin: { ok: false, reason: 'not_configured' } };
+  }
+
+  let complainant = { ok: false, reason: 'no_recipient' };
+  if (data.email && isValidEmailAddress(data.email)) {
+    const receipt = grievanceAcknowledgementEmailTemplate(data);
+    complainant = await sendEmail({ to: data.email, ...receipt });
+  }
+
+  const adminEmail = adminRecipientEmail();
+  let admin = { ok: false, reason: adminEmail ? 'send_failed' : 'not_configured' };
+  if (adminEmail) {
+    const bodyHtml = `
+      ${paragraph('A new <strong>takedown / grievance</strong> submission was logged and requires priority review under IT Rules 2021 timelines (ack within 24h; urgent action 24–72h; resolution within 15 days).')}
+      ${renderDetailRows([
+        { label: 'Reference ID', value: escapeEmailHtml(data.referenceId || '') },
+        { label: 'Category', value: escapeEmailHtml(data.typeLabel || data.type || '') },
+        { label: 'Paper / Subject', value: escapeEmailHtml(data.title || '') },
+        { label: 'Course', value: escapeEmailHtml(data.course || '') },
+        { label: 'Complainant', value: escapeEmailHtml(data.complainantName || 'Not provided') },
+        { label: 'Contact Email', value: escapeEmailHtml(data.email || 'Not provided') },
+        ...(data.paperUrl ? [{ label: 'URL', value: escapeEmailHtml(data.paperUrl) }] : []),
+        { label: 'Details', value: escapeEmailHtml(data.details || '') },
+      ])}
+      <p style="margin:0 0 12px 0;"><a href="${PUBLIC_SITE_ORIGIN}/admin.html#feedback" style="color:${BRAND_TEAL}; font-weight:600; text-decoration:none;">Open Feedback &amp; Takedowns in Admin Panel →</a></p>`;
+
+    admin = await sendEmail({
+      to: adminEmail,
+      subject: `[PRIORITY ${data.referenceId || ''}] ${data.typeLabel || 'Takedown Request'} — Review Required`.trim(),
+      html: renderEmailShell({ heading: 'Priority Takedown / Grievance Notice', headingColor: '#b91c1c', bodyHtml }),
+      text: `New ${data.typeLabel || data.type} (${data.referenceId || ''}): ${data.title}\nEmail: ${data.email || 'N/A'}\nDetails: ${data.details || ''}`,
+    });
+  }
+
+  return { configured: true, complainant, admin };
+}

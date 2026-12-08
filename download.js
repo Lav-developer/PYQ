@@ -54,9 +54,16 @@
             cta.classList.remove('is-pending');
             cta.querySelector('.cta-label') && (cta.querySelector('.cta-label').textContent = 'Download APK');
             cta.addEventListener('click', function (event) {
-                // Never claim the app was installed by this click. The event
-                // is a hook for analytics tooling only (none loaded today).
+                // Never claim the app was installed by this click. Non-essential
+                // analytics hooks stay blocked until explicit opt-in consent
+                // (DPDP Act — dsmnru_consent_v1).
                 try {
+                    var analyticsAllowed = Boolean(
+                        window.DSMNRUConsent
+                        && typeof window.DSMNRUConsent.hasConsent === 'function'
+                        && window.DSMNRUConsent.hasConsent('analytics')
+                    );
+                    if (!analyticsAllowed) return;
                     document.dispatchEvent(new CustomEvent('dsmnru:apk_download_click', {
                         detail: { version: versionName, versionCode: versionCode }
                     }));

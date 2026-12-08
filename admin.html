@@ -992,6 +992,27 @@
         .btn-loading { opacity: 0.72; pointer-events: none; }
         .btn-loading .fa-paper-plane::before { content: "\f110"; animation: adminSpin 1s linear infinite; }
         @keyframes adminSpin { to { transform: rotate(360deg); } }
+        .admin-toast-container {
+            position: fixed; bottom: 1.25rem; right: 1.25rem; z-index: 2100;
+            display: flex; flex-direction: column; gap: 0.6rem;
+            max-width: min(440px, calc(100vw - 2rem)); pointer-events: none;
+        }
+        .admin-toast {
+            pointer-events: auto; display: flex; align-items: flex-start; gap: 0.65rem;
+            padding: 0.8rem 1rem; border-radius: 12px; font-size: 0.875rem; line-height: 1.4;
+            color: #f8fafc; background: rgba(15, 23, 42, 0.96);
+            border: 1px solid rgba(110, 231, 216, 0.35);
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+        }
+        .admin-toast.toast-success { border-color: rgba(52, 211, 153, 0.65); }
+        .admin-toast.toast-info { border-color: rgba(56, 189, 248, 0.65); }
+        .admin-toast.toast-warning { border-color: rgba(251, 191, 36, 0.75); }
+        .admin-toast.toast-danger { border-color: rgba(248, 113, 113, 0.75); }
+        .admin-toast-close {
+            margin-left: auto; background: transparent; border: 0; color: rgba(226, 232, 240, 0.8);
+            font-size: 1rem; line-height: 1; cursor: pointer; padding: 0 0.15rem;
+        }
+        .admin-toast-close:hover { color: #ffffff; }
     </style>
 </head>
 <body>
@@ -1329,33 +1350,50 @@
                     <div class="admin-view-head">
                         <div>
                             <h1 class="admin-view-title" id="title-contributors">Contributors</h1>
-                            <p class="admin-view-sub">People credited on the public contributors page.</p>
+                            <p class="admin-view-sub">Auto-registered when pending PYQs are approved (deduplicated by email). Use the form below as an optional fallback for manual additions or corrections.</p>
                         </div>
                         <div class="admin-view-actions"><span class="admin-view-chip"><span id="contributorsHeaderCount">0</span> profiles</span></div>
                     </div>
                     <div class="card section-card"><div class="card-body">
 <div class="card-body">
                             <form id="addContributorForm" class="mb-4 resource-form">
-                                <div class="mb-3">
-                                    <label for="contributorName" class="form-label">Name <span class="text-danger">*</span></label>
-                                    <input type="text" class="form-control" id="contributorName" placeholder="Enter contributor name" required>
+                                <div class="d-flex align-items-center justify-content-between mb-3">
+                                    <h6 class="mb-0">Manual Add / Fallback Entry</h6>
+                                    <span class="badge bg-secondary">Optional</span>
                                 </div>
-                                <div class="mb-3">
-                                    <label for="contributorAvatar" class="form-label">Avatar <span class="text-danger">*</span></label>
-                                    <input type="text" class="form-control" id="contributorAvatar" placeholder="Auto-generated" maxlength="4" required>
-                                    <small class="form-text text-muted">Auto-generated from name (e.g., Demo Kumar → DK)</small>
+                                <div class="row">
+                                    <div class="col-md-6 mb-3">
+                                        <label for="contributorName" class="form-label">Name <span class="text-danger">*</span></label>
+                                        <input type="text" class="form-control" id="contributorName" placeholder="e.g., Rahul Sharma" required>
+                                    </div>
+                                    <div class="col-md-6 mb-3">
+                                        <label for="contributorCourse" class="form-label">Course <small class="text-muted">(optional)</small></label>
+                                        <input type="text" class="form-control" id="contributorCourse" placeholder="e.g., B.Tech, B.A." maxlength="60">
+                                        <small class="form-text text-muted">Displayed publicly as <code>Name {Course}</code> when provided.</small>
+                                    </div>
                                 </div>
-                                <div class="mb-3">
-                                    <label for="contributorRole" class="form-label">Role <span class="text-danger">*</span></label>
-                                    <select class="form-select" id="contributorRole" required>
-                                        <!-- <option value="PYQs Provider" disabled selected>Select role</option> -->
-                                        <option value="PYQs Provider">PYQs Provider</option>
-                                        <!-- <option value="Syllabus Provider">Syllabus Provider</option>
-                                        <option value="PYQs + Syllabus Provider">PYQs + Syllabus Provider</option> -->
-                                    </select>
+                                <div class="row">
+                                    <div class="col-md-6 mb-3">
+                                        <label for="contributorEmail" class="form-label">Email <small class="text-muted">(optional, private)</small></label>
+                                        <input type="email" class="form-control" id="contributorEmail" placeholder="student@example.com" maxlength="160">
+                                        <small class="form-text text-muted">Stored privately for deduplication only — never exposed publicly.</small>
+                                    </div>
+                                    <div class="col-md-3 mb-3">
+                                        <label for="contributorAvatar" class="form-label">Avatar <span class="text-danger">*</span></label>
+                                        <input type="text" class="form-control" id="contributorAvatar" placeholder="Auto-generated" maxlength="4" required>
+                                        <small class="form-text text-muted">Auto-generated (e.g., Rahul Sharma &rarr; RS)</small>
+                                    </div>
+                                    <div class="col-md-3 mb-3">
+                                        <label for="contributorRole" class="form-label">Role <span class="text-danger">*</span></label>
+                                        <select class="form-select" id="contributorRole" required>
+                                            <option value="PYQs Provider">PYQs Provider</option>
+                                            <option value="Syllabus Provider">Syllabus Provider</option>
+                                            <option value="PYQs + Syllabus Provider">PYQs + Syllabus Provider</option>
+                                        </select>
+                                    </div>
                                 </div>
                                 <button type="submit" class="btn btn-primary w-100">
-                                    <i class="fas fa-plus me-2"></i> Add Contributor
+                                    <i class="fas fa-plus me-2"></i> Add Contributor (Manual Fallback)
                                 </button>
                             </form>
 
@@ -1399,10 +1437,11 @@
 <div class="card-body">
                             <div class="d-flex gap-2 mb-3 flex-wrap align-items-center">
                                 <button class="btn btn-sm btn-primary feedback-filter-btn active" data-filter="all" onclick="filterFeedback('all')">All</button>
-                                <button class="btn btn-sm btn-outline-warning feedback-filter-btn" data-filter="broken_link" onclick="filterFeedback('broken_link')"><i class="fas fa-triangle-exclamation me-1"></i> Broken Links</button>
-                                <button class="btn btn-sm btn-outline-info feedback-filter-btn" data-filter="pyq_request" onclick="filterFeedback('pyq_request')"><i class="fas fa-magnifying-glass me-1"></i> Requests</button>
-                                <button class="btn btn-sm btn-outline-light feedback-filter-btn" data-filter="new" onclick="filterFeedback('new')"><i class="fas fa-bell me-1"></i> New only</button>
-                                <span class="ms-auto small" style="color: rgba(245,245,245,0.55);"><i class="fas fa-circle-info me-1"></i> New = awaiting action</span>
+                                <button class="btn btn-sm btn-outline-danger feedback-filter-btn" data-filter="takedown" onclick="filterFeedback('takedown')"><i class="fas fa-gavel me-1" aria-hidden="true"></i> Takedowns / Grievances</button>
+                                <button class="btn btn-sm btn-outline-warning feedback-filter-btn" data-filter="broken_link" onclick="filterFeedback('broken_link')"><i class="fas fa-triangle-exclamation me-1" aria-hidden="true"></i> Broken Links</button>
+                                <button class="btn btn-sm btn-outline-info feedback-filter-btn" data-filter="pyq_request" onclick="filterFeedback('pyq_request')"><i class="fas fa-magnifying-glass me-1" aria-hidden="true"></i> Requests</button>
+                                <button class="btn btn-sm btn-outline-light feedback-filter-btn" data-filter="new" onclick="filterFeedback('new')"><i class="fas fa-bell me-1" aria-hidden="true"></i> New only</button>
+                                <span class="ms-auto small" style="color: rgba(245,245,245,0.82);"><i class="fas fa-circle-info me-1" aria-hidden="true"></i> Takedown SLA: ack 24h · urgent 24–72h · resolve 15d</span>
                             </div>
                             <div id="feedbackList" class="resource-list section-scroll">
                                 <div class="resource-empty">Loading feedback...</div>
@@ -1748,5 +1787,6 @@
             </div>
         </div>
     </div>
+    <div id="adminToastContainer" class="admin-toast-container" role="status" aria-live="polite" aria-atomic="true"></div>
 </body>
 </html>

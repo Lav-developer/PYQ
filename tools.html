@@ -21,7 +21,6 @@
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
     <link rel="stylesheet" href="styles.css">
-    <meta name="theme-color" content="#0f172a">
 
     <meta name="robots" content="noindex, follow">
     <link rel="canonical" href="https://dsmnru-pyq.netlify.app/tools.html">
@@ -45,26 +44,32 @@
     <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"DSMNRU Student Tools","description":"CGPA, attendance and study-planning tools for DSMNRU students.","url":"https://dsmnru-pyq.netlify.app/tools.html","isPartOf":{"@type":"WebSite","name":"DSMNRU PYQ Archive","url":"https://dsmnru-pyq.netlify.app/"}}</script>
 </head>
 <body>
-    <header class="header-container">
+    <a href="#main-content" class="skip-to-content">Skip to main content</a>
+    <header class="header-container site-sticky-header paper-compact-header">
         <div class="container">
             <div class="header-content">
                 <div class="header-top">
-                    <h1><i class="fas fa-graduation-cap"></i> DSMNRU Archive</h1>
-                    <div class="user-profile-section">
-                        <button id="profileBtn" class="btn-user-profile" type="button" aria-label="Open profile menu" aria-haspopup="menu" aria-expanded="false" onclick="toggleProfileDropdown()">
-                            <i class="fas fa-user-circle"></i>
-                            <span id="userDisplayName">Login</span>
-                            <i class="fas fa-chevron-down"></i>
+                    <h1><a href="/" class="header-brand-link" style="color:inherit;text-decoration:none;"><i class="fas fa-graduation-cap" aria-hidden="true"></i> DSMNRU Archive</a></h1>
+                    <div class="header-controls">
+                        <button type="button" id="themeToggleBtn" class="btn-theme-toggle" data-theme-toggle aria-pressed="false" aria-label="Switch to light theme">
+                            <i class="fas fa-sun" aria-hidden="true"></i>
+                            <span class="theme-toggle-label">Light</span>
                         </button>
-                        <div id="profileDropdown" class="profile-dropdown" style="display: none;">
+                        <div class="user-profile-section">
+                        <button id="profileBtn" class="btn-user-profile" type="button" aria-label="Open profile menu" aria-haspopup="menu" aria-expanded="false" aria-controls="profileDropdown" onclick="toggleProfileDropdown()">
+                            <i class="fas fa-user-circle" aria-hidden="true"></i>
+                            <span id="userDisplayName">Login</span>
+                            <i class="fas fa-chevron-down" aria-hidden="true"></i>
+                        </button>
+                        <div id="profileDropdown" class="profile-dropdown" role="menu" aria-label="Account menu" style="display: none;">
                             <div id="userLoggedOutMenu" style="display: none;">
-                                <button class="dropdown-item" onclick="openLoginModal()"><i class="fas fa-sign-in-alt"></i> Login</button>
-                                <button class="dropdown-item" onclick="openSignupModal()"><i class="fas fa-user-plus"></i> Sign Up</button>
+                                <button type="button" role="menuitem" class="dropdown-item" onclick="openLoginModal()"><i class="fas fa-sign-in-alt" aria-hidden="true"></i> Login</button>
+                                <button type="button" role="menuitem" class="dropdown-item" onclick="openSignupModal()"><i class="fas fa-user-plus" aria-hidden="true"></i> Sign Up</button>
                             </div>
                             <div id="userLoggedInMenu" style="display: none;">
                                 <div class="dropdown-header">
                                     <div class="user-profile-info">
-                                        <div class="user-avatar"><i class="fas fa-user-circle"></i></div>
+                                        <div class="user-avatar" aria-hidden="true"><i class="fas fa-user-circle"></i></div>
                                         <div class="user-info">
                                             <div id="userNameDisplay"></div>
                                             <small id="userEmailDisplay"></small>
@@ -72,31 +77,32 @@
                                     </div>
                                 </div>
                                 <hr class="dropdown-divider">
-                                <button class="dropdown-item" onclick="openProfileModal()"><i class="fas fa-user"></i> My Profile</button>
-                                <button class="dropdown-item" onclick="openSettingsModal()"><i class="fas fa-cog"></i> Settings</button>
+                                <button type="button" role="menuitem" class="dropdown-item" onclick="openProfileModal()"><i class="fas fa-user" aria-hidden="true"></i> My Profile</button>
+                                <button type="button" role="menuitem" class="dropdown-item" onclick="openSettingsModal()"><i class="fas fa-cog" aria-hidden="true"></i> Settings</button>
                                 <hr class="dropdown-divider">
-                                <button class="dropdown-item text-danger" onclick="logout()"><i class="fas fa-sign-out-alt"></i> Logout</button>
+                                <button type="button" role="menuitem" class="dropdown-item text-danger" onclick="logout()"><i class="fas fa-sign-out-alt" aria-hidden="true"></i> Logout</button>
                             </div>
+                        </div>
                         </div>
                     </div>
                 </div>
                 <p class="subtitle">Quick academic utilities for daily student use</p>
-                <!-- <div class="hero-highlights" aria-label="Site highlights">
-                    <span class="hero-highlight"><i class="fas fa-calculator"></i> CGPA calculator</span>
-                    <span class="hero-highlight"><i class="fas fa-calendar-check"></i> Attendance tracker</span>
-                    <span class="hero-highlight"><i class="fas fa-book-open"></i> Study planner</span>
-                </div> -->
-                <div class="page-nav" aria-label="Site sections">
-                    <a class="page-nav-link" href="index.html"><i class="fas fa-file-alt"></i> PYQs</a>
-                    <a class="page-nav-link" href="contributors.html"><i class="fas fa-users"></i> Contributors</a>
-                    <a class="page-nav-link" href="links.html"><i class="fas fa-link"></i> Links</a>
-                    <!-- <a class="page-nav-link" href="download.html"><i class="fas fa-download"></i> Download App</a> -->
+                <div class="page-nav-sticky-wrap">
+                    <nav class="page-nav" aria-label="Site sections">
+                        <a class="page-nav-link" href="/"><i class="fas fa-file-alt" aria-hidden="true"></i> PYQs</a>
+                        <a class="page-nav-link" href="#upload-section"><i class="fas fa-cloud-upload-alt" aria-hidden="true"></i> Upload</a>
+                        <a class="page-nav-link" href="contributors.html"><i class="fas fa-users" aria-hidden="true"></i> Contributors</a>
+                        <a class="page-nav-link active" aria-current="page" href="tools.html"><i class="fas fa-tools" aria-hidden="true"></i> Tools</a>
+                        <a class="page-nav-link" href="links.html"><i class="fas fa-link" aria-hidden="true"></i> Links</a>
+                        <a class="page-nav-link" href="download.html"><i class="fas fa-download" aria-hidden="true"></i> Download App</a>
+                        <a class="page-nav-link page-nav-support" href="https://www.sygil.app/dsmnrupyq/support" target="_blank" rel="noopener noreferrer" aria-label="Support or donate voluntarily via Sygil (opens in a new tab)"><i class="fas fa-mug-hot" aria-hidden="true"></i> Support (Voluntary)</a>
+                    </nav>
                 </div>
             </div>
         </div>
     </header>
 
-    <main class="container mt-4">
+    <main id="main-content" tabindex="-1" class="container mt-4">
         <section class="student-tools-section py-5">
             <div class="container">
                 <div class="section-header text-center">
@@ -159,7 +165,7 @@
                             <h3 class="tool-title">Request a Tool</h3>
                             <p class="tool-description">Have an idea for a tool that would help DSMNRU students? Let us know and we'll consider building it for the community.</p>
                             <div class="tool-actions">
-                                <a href="https://t.me/dsmnru_bot" target="_blank" class="btn-tool-secondary"><i class="fas fa-paper-plane"></i> Suggest Tool</a>
+                                <a href="https://t.me/dsmnru_bot" target="_blank" rel="noopener noreferrer" class="btn-tool-secondary"><i class="fas fa-paper-plane" aria-hidden="true"></i> Suggest Tool</a>
                             </div>
                         </div>
                     </div>
@@ -167,7 +173,7 @@
             </div>
         </section>
 
-        <section class="upload-section py-5">
+        <section id="upload-section" class="upload-section py-5">
             <div class="container">
                 <div class="row justify-content-center">
                     <div class="col-md-8">
@@ -181,7 +187,7 @@
                                     <form id="userUploadForm">
                                         <div class="mb-3">
                                             <label for="uploadTitle" class="form-label">Title <span class="text-danger">*</span></label>
-                                            <input type="text" class="form-control" id="uploadTitle" placeholder="e.g.,Indian Consititution" required>
+                                            <input type="text" class="form-control" id="uploadTitle" placeholder="e.g., Indian Constitution" required>
                                         </div>
                                         <div class="mb-3">
                                             <label for="uploadName" class="form-label">Your Name <span class="text-danger">*</span></label>
@@ -204,8 +210,8 @@
                                         </div>
                                         <div class="mb-3">
                                             <label for="uploadFile" class="form-label">PDF or Images <span class="text-danger">*</span></label>
-                                            <input type="file" class="form-control" id="uploadFile" accept=".pdf,image/*" multiple required>
-                                            <small class="form-text text-muted d-block mt-2">You can upload one PDF directly, or select multiple images from your gallery. Images are auto-converted into one PDF. Final PDF must be 10MB or less.</small>
+                                            <input type="file" class="form-control" id="uploadFile" accept=".pdf,application/pdf,image/jpeg,image/png,image/webp" multiple required aria-describedby="uploadFileHelp">
+                                            <small id="uploadFileHelp" class="form-text text-muted d-block mt-2">Allowed types: PDF, JPEG, PNG, or WebP (images auto-merged into one PDF). Final file must be &le; 10 MB.</small>
                                             <div id="uploadFilePreview" class="upload-file-preview" style="display: none;" aria-live="polite">
                                                 <div class="upload-file-preview-head">
                                                     <span id="uploadFilePreviewSummary">No files selected</span>
@@ -214,7 +220,27 @@
                                                 <ul id="uploadFilePreviewList" class="upload-file-preview-list"></ul>
                                             </div>
                                         </div>
-                                        <button type="submit" class="btn btn-primary w-100"><i class="fas fa-upload"></i> Upload File</button>
+                                        <div class="upload-prohibited-notice" role="note" aria-label="Prohibited upload guidelines">
+                                            <strong><i class="fas fa-exclamation-triangle me-1" aria-hidden="true"></i> Prohibited Uploads (IT Rules 2021):</strong>
+                                            Do <strong>not</strong> upload copyrighted textbooks/paid books, leaked or upcoming exam papers, admit cards, student IDs, personal phone numbers/roll numbers, defamatory content, or malware.
+                                        </div>
+                                        <div class="compliance-consent-box">
+                                            <div class="form-check">
+                                                <input class="form-check-input" type="checkbox" id="uploadPrivacyConsent" required>
+                                                <label class="form-check-label" for="uploadPrivacyConsent">
+                                                    I consent to DSMNRU PYQ collecting and processing my <strong>Name</strong> and <strong>Email</strong> solely to moderate this upload, send review status updates, and award <strong>+10 contributor points</strong> upon approval, as explained in the <a href="privacy.html" target="_blank" rel="noopener noreferrer">Privacy Policy</a> (if under 18, with parent/guardian consent). <span class="text-danger">*</span>
+                                                </label>
+                                            </div>
+                                        </div>
+                                        <div class="compliance-consent-box">
+                                            <div class="form-check">
+                                                <input class="form-check-input" type="checkbox" id="uploadContentDeclaration" required>
+                                                <label class="form-check-label" for="uploadContentDeclaration">
+                                                    I declare that this file is an <strong>authentic past university question paper / syllabus</strong> shared for non-commercial educational use, contains <strong>no private personal data</strong> (admit cards, roll numbers, phone numbers, or IDs), and complies with the <a href="terms.html#t-prohibited" target="_blank" rel="noopener noreferrer">Prohibited Content Rules</a>. <span class="text-danger">*</span>
+                                                </label>
+                                            </div>
+                                        </div>
+                                        <button type="submit" class="btn btn-primary w-100"><i class="fas fa-upload" aria-hidden="true"></i> Upload File</button>
                                     </form>
                                     <div id="uploadFormLockOverlay" class="upload-form-lock-overlay" aria-hidden="true">
                                         <div class="upload-form-lock-card">
@@ -224,11 +250,11 @@
                                         </div>
                                     </div>
                                 </div>
-                                <div id="uploadStatus" class="mt-3" style="display: none;">
-                                    <div class="alert alert-info" role="alert">
+                                <div id="uploadStatus" class="mt-3" style="display: none;" aria-live="polite">
+                                    <div class="alert alert-info" role="status">
                                         <div id="uploadStatusMessage"></div>
                                         <div id="uploadProgress" class="progress mt-2" style="display: none;">
-                                            <div id="uploadProgressBar" class="progress-bar" role="progressbar" style="width: 0%"></div>
+                                            <div id="uploadProgressBar" class="progress-bar" role="progressbar" aria-label="Upload progress" aria-valuemin="0" aria-valuemax="100" style="width: 0%"></div>
                                         </div>
                                     </div>
                                 </div>
@@ -242,38 +268,37 @@
 
     <footer class="footer">
         <div class="footer-content">
-            <p>&copy; 2025 DSMNRU Academic Archive. Made with <i class="fas fa-heart" style="color: #e74c3c;"></i> for students.</p>
+            <p>&copy; 2026 DSMNRU Academic Archive. Made with <i class="fas fa-heart" style="color: #f87171;" aria-hidden="true"></i> for DSMNRU students.</p>
+            <p class="footer-disclaimer"><strong>Unofficial Student Initiative:</strong> Independent, student-run academic archive &mdash; not affiliated with, endorsed by, or officially connected to Dr. Shakuntala Misra National Rehabilitation University (DSMNRU). Past question papers and syllabi are shared strictly for non-commercial educational fair dealing (Section 52, Indian Copyright Act, 1957). Rights holders may request removal via our Grievance / Takedown page.</p>
+            <p class="footer-support-note">DSMNRU PYQ is 100% free. Voluntary contributions via Sygil help cover domain and hosting costs. Clicking Support redirects you to Sygil (an external third-party platform governed by Sygil&#39;s own Privacy Policy and Terms).</p>
             <nav class="footer-links" aria-label="Footer">
-                <!-- <a href="/">Home</a> -->
+                <a href="/">Home</a>
+                <a href="privacy.html">Privacy Policy</a>
+                <a href="terms.html">Terms &amp; Conditions</a>
+                <a href="privacy.html#grievance">Grievance / Takedown</a>
                 <a href="download.html">Download App</a>
-                <!-- <a href="privacy.html">Privacy Policy</a>
-                <a href="terms.html">Terms &amp; Conditions</a> -->
+                <a href="https://www.sygil.app/dsmnrupyq/support" class="footer-support-link" target="_blank" rel="noopener noreferrer">Support (Sygil)</a>
+                <button type="button" class="footer-link-btn" data-open-consent>Privacy &amp; Cookie Settings</button>
             </nav>
             <div class="social-links">
-                <a href="https://whatsapp.com/channel/0029Vat8KYICxoAmUBFMaO0t" target="_blank" title="WhatsApp" aria-label="WhatsApp"><i class="fas fa-comments"></i></a>
+                <a href="https://whatsapp.com/channel/0029Vat8KYICxoAmUBFMaO0t" target="_blank" rel="noopener noreferrer" title="WhatsApp Channel" aria-label="WhatsApp Channel (opens in a new tab)"><i class="fas fa-comments" aria-hidden="true"></i></a>
             </div>
         </div>
     </footer>
 
     <!-- Common Modals -->
-    <div class="modal fade" id="loginModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Login</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><form id="loginForm"><div class="mb-3"><label class="form-label" for="loginEmail">Email</label><input id="loginEmail" class="form-control" type="email" required></div><div class="mb-3"><label class="form-label" for="loginPassword">Password</label><input id="loginPassword" class="form-control" type="password" required></div><div id="loginError" class="alert alert-danger" style="display:none;"></div><button type="submit" class="btn btn-primary w-100">Login</button></form></div></div></div>
-    </div>
+    <div class="modal fade" id="loginModal" tabindex="-1" aria-labelledby="loginModalLabel" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="loginModalLabel">Login</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><form id="loginForm"><div class="mb-3"><label class="form-label" for="loginEmail">Email</label><input id="loginEmail" class="form-control" type="email" required></div><div class="mb-3"><label class="form-label" for="loginPassword">Password</label><input id="loginPassword" class="form-control" type="password" required></div><div id="loginError" class="alert alert-danger" role="alert" aria-live="assertive" style="display:none;"></div><button type="submit" class="btn btn-primary w-100">Login</button></form></div></div></div></div>
 
-    <div class="modal fade" id="signupModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Sign Up</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><form id="signupForm"><div class="mb-3"><label class="form-label" for="signupEmail">Email</label><input id="signupEmail" class="form-control" type="email" required></div><div class="mb-3"><label class="form-label" for="signupPassword">Password</label><input id="signupPassword" class="form-control" type="password" required></div><div class="mb-3"><label class="form-label" for="signupConfirmPassword">Confirm Password</label><input id="signupConfirmPassword" class="form-control" type="password" required></div><div id="signupError" class="alert alert-danger" style="display:none;"></div><button type="submit" class="btn btn-primary w-100">Create Account</button></form></div></div></div>
-    </div>
+    <div class="modal fade" id="signupModal" tabindex="-1" aria-labelledby="signupModalLabel" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="signupModalLabel">Sign Up</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><form id="signupForm"><div class="mb-3"><label class="form-label" for="signupEmail">Email</label><input id="signupEmail" class="form-control" type="email" required></div><div class="mb-3"><label class="form-label" for="signupPassword">Password</label><input id="signupPassword" class="form-control" type="password" required minlength="6"></div><div class="mb-3"><label class="form-label" for="signupConfirmPassword">Confirm Password</label><input id="signupConfirmPassword" class="form-control" type="password" required></div><div class="compliance-consent-box"><div class="form-check"><input class="form-check-input" type="checkbox" id="signupPrivacyConsent" required><label class="form-check-label" for="signupPrivacyConsent">I consent to DSMNRU PYQ using my <strong>Email</strong> to create my account and track <strong>+10 contributor points</strong> per approved upload, per the <a href="privacy.html" target="_blank" rel="noopener noreferrer">Privacy Policy</a> and <a href="terms.html" target="_blank" rel="noopener noreferrer">Terms &amp; Conditions</a>. If under 18, I confirm parent/guardian consent. <span class="text-danger">*</span></label></div></div><div id="signupError" class="alert alert-danger" role="alert" aria-live="assertive" style="display:none;"></div><button type="submit" class="btn btn-primary w-100">Create Account</button></form></div></div></div></div>
 
-    <div class="modal fade" id="profileModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title"><i class="fas fa-user"></i> My Profile</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><form id="profileForm"><div class="mb-3"><label class="form-label" for="profileName">Full Name</label><input id="profileName" class="form-control" required></div><div class="mb-3"><label class="form-label" for="profileEmail">Email Address</label><input id="profileEmail" class="form-control" type="email" readonly></div><div class="mb-3"><label class="form-label" for="profileCourse">Course</label><input id="profileCourse" class="form-control" required></div><div class="mb-3"><label class="form-label" for="profilePhone">Phone Number</label><input id="profilePhone" class="form-control" type="tel" required></div><div class="mb-3"><label class="form-label">Created</label><p id="profileCreatedDate" class="form-control-plaintext"></p></div><div id="profileError" class="alert alert-danger" style="display:none;"></div><div id="profileSuccess" class="alert alert-success" style="display:none;"></div><button type="submit" class="btn btn-primary w-100">Save Profile</button></form></div></div></div>
-    </div>
+    <div class="modal fade" id="profileModal" tabindex="-1" aria-labelledby="profileModalLabel" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="profileModalLabel"><i class="fas fa-user" aria-hidden="true"></i> My Profile</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><form id="profileForm"><div class="mb-3"><label class="form-label" for="profileName">Full Name</label><input id="profileName" class="form-control" required></div><div class="mb-3"><label class="form-label" for="profileEmail">Email Address</label><input id="profileEmail" class="form-control" type="email" readonly></div><div class="mb-3"><label class="form-label" for="profileCourse">Course</label><input id="profileCourse" class="form-control" required></div><div class="mb-3"><label class="form-label" for="profilePhone">Phone Number <span class="text-muted small">(optional)</span></label><input id="profilePhone" class="form-control" type="tel" placeholder="Optional &mdash; not required"></div><div class="mb-3"><label class="form-label">Created</label><p id="profileCreatedDate" class="form-control-plaintext"></p></div><div id="profileError" class="alert alert-danger" role="alert" aria-live="assertive" style="display:none;"></div><div id="profileSuccess" class="alert alert-success" role="status" aria-live="polite" style="display:none;"></div><button type="submit" class="btn btn-primary w-100">Save Profile</button></form><div class="data-rights-panel" role="region" aria-label="Your data and privacy rights"><h6><i class="fas fa-user-shield me-1" aria-hidden="true"></i> Your Data &amp; Privacy Rights (DPDP Act)</h6><p class="data-rights-desc">Export a JSON copy of your data or permanently delete your account and erase personal data.</p><div class="data-rights-actions"><button type="button" class="btn btn-outline-info btn-sm" onclick="exportMyUserData()"><i class="fas fa-file-export me-1" aria-hidden="true"></i> Export My Data (JSON)</button><button type="button" class="btn btn-outline-danger btn-sm" onclick="deleteAccountConfirm()"><i class="fas fa-trash-alt me-1" aria-hidden="true"></i> Delete Account &amp; Erase My Data</button></div></div></div></div></div></div>
 
-    <div class="modal fade" id="settingsModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title"><i class="fas fa-cog"></i> Settings</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><div class="d-grid gap-2"><button type="button" class="btn btn-outline-light" onclick="openChangePasswordModal()">Change Password</button></div></div></div></div></div>
-    <div class="modal fade" id="changePasswordModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Change Password</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><form id="changePasswordForm"><div class="mb-3"><label class="form-label" for="currentPassword">Current Password</label><input id="currentPassword" class="form-control" type="password" required></div><div class="mb-3"><label class="form-label" for="newPassword">New Password</label><input id="newPassword" class="form-control" type="password" required></div><div class="mb-3"><label class="form-label" for="confirmNewPassword">Confirm New Password</label><input id="confirmNewPassword" class="form-control" type="password" required></div><div id="passwordError" class="alert alert-danger" style="display:none;"></div><div id="passwordSuccess" class="alert alert-success" style="display:none;"></div><button type="submit" class="btn btn-primary w-100">Update Password</button></form></div></div></div></div>
-    <div class="modal fade" id="emailVerificationModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Verify Email</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><p>We sent a verification link to <strong id="verificationEmail"></strong>.</p><div class="d-grid gap-2"><button type="button" class="btn btn-primary" id="resendVerificationBtn" onclick="resendVerificationEmail()">Resend verification email</button><button type="button" class="btn btn-outline-light" onclick="logoutAndChangeEmail()">Use a different email</button></div></div></div></div></div>
-    <div class="modal fade" id="profileCompletionModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title"><i class="fas fa-user-check"></i> Complete Your Profile</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><p>Your profile is incomplete. Completing it unlocks uploads and keeps your account organized.</p><div class="d-flex gap-2 justify-content-end"><button type="button" class="btn btn-outline-secondary" onclick="dismissProfileCompletionReminder()">Later</button><button type="button" class="btn btn-primary" onclick="openProfileModalFromReminder()">Complete profile</button></div></div></div></div></div>
+    <div class="modal fade" id="settingsModal" tabindex="-1" aria-labelledby="settingsModalLabel" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="settingsModalLabel"><i class="fas fa-cog" aria-hidden="true"></i> Settings</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><div class="d-grid gap-2"><button type="button" class="btn btn-outline-light" onclick="openChangePasswordModal()">Change Password</button></div><div class="data-rights-panel" role="region" aria-label="Privacy and data rights"><h6><i class="fas fa-user-shield me-1" aria-hidden="true"></i> Privacy &amp; Data Rights (DPDP Act)</h6><div class="data-rights-actions"><button type="button" class="btn btn-outline-light btn-sm" data-open-consent>Privacy &amp; Cookie Settings</button><button type="button" class="btn btn-outline-info btn-sm" onclick="exportMyUserData()">Export My Data (JSON)</button><button type="button" class="btn btn-outline-danger btn-sm" onclick="deleteAccountConfirm()">Delete Account &amp; Erase My Data</button></div></div></div></div></div></div>
+    <div class="modal fade" id="changePasswordModal" tabindex="-1" aria-labelledby="changePasswordModalLabel" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="changePasswordModalLabel">Change Password</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><form id="changePasswordForm"><div class="mb-3"><label class="form-label" for="currentPassword">Current Password</label><input id="currentPassword" class="form-control" type="password" required></div><div class="mb-3"><label class="form-label" for="newPassword">New Password</label><input id="newPassword" class="form-control" type="password" required></div><div class="mb-3"><label class="form-label" for="confirmNewPassword">Confirm New Password</label><input id="confirmNewPassword" class="form-control" type="password" required></div><div id="passwordError" class="alert alert-danger" role="alert" aria-live="assertive" style="display:none;"></div><div id="passwordSuccess" class="alert alert-success" role="status" aria-live="polite" style="display:none;"></div><button type="submit" class="btn btn-primary w-100">Update Password</button></form></div></div></div></div>
+    <div class="modal fade" id="emailVerificationModal" tabindex="-1" aria-labelledby="emailVerificationModalLabel" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="emailVerificationModalLabel">Verify Email</h5><button type="button" class="btn-close" data-bs-dismiss="modal" data-action="dismiss-verification" onclick="dismissEmailVerificationPrompt(event)" aria-label="Close"></button></div><div class="modal-body"><p>We sent a verification link to <strong id="verificationEmail"></strong>. You can dismiss this window to keep browsing free.</p><div class="d-grid gap-2"><button type="button" class="btn btn-primary" id="resendVerificationBtn" data-action="resend-verification" onclick="resendVerificationEmail(event)">Resend verification email</button><button type="button" class="btn btn-outline-light" data-action="check-verification" onclick="checkEmailVerification(event)">I verified — Check</button><button type="button" class="btn btn-outline-danger" id="useDifferentEmailBtn" data-action="use-different-email" onclick="logoutAndChangeEmail(event)">Use different email</button><button type="button" class="btn btn-link btn-sm" data-bs-dismiss="modal" data-action="dismiss-verification" onclick="dismissEmailVerificationPrompt(event)">Continue browsing free</button></div></div></div></div></div>
+    <div class="modal fade" id="profileCompletionModal" tabindex="-1" aria-labelledby="profileCompletionModalLabel" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="profileCompletionModalLabel"><i class="fas fa-user-check" aria-hidden="true"></i> Complete Your Profile</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><p>Your profile is incomplete. Completing it helps keep your account organized.</p><div class="d-flex gap-2 justify-content-end"><button type="button" class="btn btn-outline-secondary" onclick="dismissProfileCompletionReminder()">Later</button><button type="button" class="btn btn-primary" onclick="openProfileModalFromReminder()">Complete profile</button></div></div></div></div></div>
     <div class="modal fade" id="pdfModal" tabindex="-1" aria-labelledby="pdfModalLabel" aria-hidden="true"><div class="modal-dialog modal-lg"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="pdfModalLabel">Document Preview</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><iframe id="pdfViewer" title="Document preview" width="100%" height="500px" frameborder="0"></iframe></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button></div></div></div></div>
-    <div class="modal fade" id="shareModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Share Document</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><input id="shareLink" class="form-control mb-3" readonly><button id="copyLinkBtn" class="btn btn-primary w-100">Copy Link</button></div></div></div></div>
+    <div class="modal fade" id="shareModal" tabindex="-1" aria-labelledby="shareModalLabel" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="shareModalLabel">Share Document</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><label for="shareLink" class="visually-hidden">Shareable link</label><input id="shareLink" class="form-control mb-3" aria-label="Shareable document link" readonly><button type="button" id="copyLinkBtn" class="btn btn-primary w-100">Copy Link</button></div></div></div></div>
 
     <!-- CGPA Calculator Modal -->
     <div class="modal fade" id="cgpaModal" tabindex="-1" aria-labelledby="cgpaModalLabel" aria-hidden="true">
@@ -285,24 +310,24 @@
                 </div>
                 <div class="modal-body">
                     <div class="mb-3">
-                        <label class="form-label">Enter number of subjects</label>
+                        <label class="form-label" for="cgpaCount">Enter number of subjects</label>
                         <div class="d-flex gap-2 align-items-center">
-                            <button class="btn btn-outline-light" id="cgpaDec">-</button>
-                            <input id="cgpaCount" type="number" class="form-control" value="1" min="1" max="20" />
-                            <button class="btn btn-outline-light" id="cgpaInc">+</button>
+                            <button type="button" class="btn btn-outline-light" id="cgpaDec" aria-label="Decrease number of subjects">-</button>
+                            <input id="cgpaCount" type="number" class="form-control" value="1" min="1" max="20" aria-label="Number of subjects" />
+                            <button type="button" class="btn btn-outline-light" id="cgpaInc" aria-label="Increase number of subjects">+</button>
                         </div>
                     </div>
 
                     <div id="cgpaSubjects"></div>
 
                     <div class="d-flex gap-3 mt-3">
-                        <button class="btn btn-primary" id="calculateCgpaBtn"><i class="fas fa-rocket"></i> Calculate CGPA</button>
-                        <button class="btn btn-outline-light" id="resetCgpaBtn">Reset</button>
+                        <button type="button" class="btn btn-primary" id="calculateCgpaBtn"><i class="fas fa-rocket" aria-hidden="true"></i> Calculate CGPA</button>
+                        <button type="button" class="btn btn-outline-light" id="resetCgpaBtn">Reset</button>
                     </div>
 
                     <div class="mt-4">
                         <h5>Results</h5>
-                        <div id="cgpaResults" class="mt-2"></div>
+                        <div id="cgpaResults" class="mt-2" aria-live="polite"></div>
                     </div>
                 </div>
             </div>
@@ -313,8 +338,11 @@
     <script>
         window.DSMNRU_API_URL = "https://dsmnru-pyq-api.kush210431-cloudflare.workers.dev";
     </script>
+    <script defer src="/consent.js"></script>
     <script defer src="points.js"></script>
     <script defer src="/document-types.js"></script>
+    <script defer src="pdf-utils.js?v=1"></script>
     <script defer src="script.js?v=documents-1"></script>
+    <script defer src="/support-popup.js"></script>
 </body>
 </html>

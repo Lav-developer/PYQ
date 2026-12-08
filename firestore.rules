@@ -183,7 +183,14 @@ service cloud.firestore {
       allow read: if isAdminByEmail();
       allow create: if isVerified()
                     && request.resource.data.type is string
-                    && request.resource.data.type in ['broken_link', 'pyq_request']
+                    && request.resource.data.type in [
+                      'broken_link',
+                      'pyq_request',
+                      'copyright_takedown',
+                      'privacy_takedown',
+                      'prohibited_content',
+                      'grievance'
+                    ]
                     && request.resource.data.status == 'new';
       allow update, delete: if isAdminByEmail();
     }

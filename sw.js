@@ -7,9 +7,18 @@
 //       hard refresh. skipWaiting()/clients.claim()/old-cache cleanup below
 //       make the new version take effect on a normal refresh.
 // User data and live archive API responses are deliberately never cached.
-const CACHE_NAME = 'dsmnru-archive-v11';
+// v12 — DPDP consent manager, compliance updates, security headers & WCAG styles.
+// v13 — fix email-verification auth trap (Use different email) & unlock free PYQ browsing.
+// v14 — automated contributor registration on approval & `Name {Course}` display formatting.
+// v15 — /pyq/[slug] full UI/compliance parity, Light/Dark theme toggle & global timed support/volunteer popup.
+// v16 — Cloudflare edge caching + KV cacheTtl + 15-min frontend SWR localStorage cache & 250ms client-side search.
+// v17 — SHA-256 duplicate PDF detection (`pyqs:hashes`), lazy pdf-lib watermarking (`pdf-utils.js`) & 6h edge-cached sitemap.
+// v18 — Fix profile dropdown stacking above page-nav & guarantee contributor `Name {Course}` (`course` + `displayName`) cache & rendering.
+// v19 — Raise desktop .header-top (1100) / .profile-dropdown (1200) above .page-nav & .homepage-search-panel (10), and set support popup trigger delay to 15s (15000ms).
+const CACHE_NAME = 'dsmnru-archive-v19';
 const APP_SHELL = [
-  '/', '/contributors.html', '/links.html', '/styles.css', '/manifest.json',
+  '/', '/contributors.html', '/links.html', '/styles.css', '/consent.js',
+  '/points.js', '/document-types.js', '/pdf-utils.js', '/support-popup.js', '/manifest.json',
   '/img/icon-192.png', '/img/icon-512.png', '/img/icon-maskable-512.png'
 ];
 
