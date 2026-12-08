@@ -961,9 +961,16 @@ async function handleContributors() {
   const items = await singleFlight('kv:contributors', async () => {
     const cached = await getFromKV(KV_KEYS.CONTRIBUTORS);
     if (cached && Array.isArray(cached.items)) {
-      console.log(`KV cache HIT for contributors: ${cached.items.length} items`);
-      // Sanitize even cached records so raw emails/phones are never exposed.
-      return cached.items.map(sanitizePublicContributor).filter(Boolean);
+      const hasLegacySchema = cached.items.some(
+        (item) => item && typeof item === 'object' && !Object.prototype.hasOwnProperty.call(item, 'course')
+      );
+      if (!hasLegacySchema) {
+        console.log(`KV cache HIT for contributors: ${cached.items.length} items`);
+        // Sanitize even cached records so raw emails/phones are never exposed
+        // and `course` + `displayName` are always guaranteed.
+        return cached.items.map(sanitizePublicContributor).filter(Boolean);
+      }
+      console.log('KV contributors cache uses legacy schema (missing course) — refreshing from Firestore');
     }
 
     console.log('KV cache MISS for contributors — fetching from Firestore');

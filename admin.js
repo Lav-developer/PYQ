@@ -32,8 +32,40 @@ const API_BASE_URL = (function () {
     return /\/api$/i.test(trimmed) ? trimmed : trimmed + '/api';
 })();
 
+function clearLocalContributorsCache() {
+    try {
+        if (typeof localStorage !== 'undefined') {
+            const key = (window.DSMNRUPoints && window.DSMNRUPoints.CACHE_KEYS && window.DSMNRUPoints.CACHE_KEYS.CONTRIBUTORS)
+                || 'dsmnru_cache_contributors_v1';
+            localStorage.removeItem(key);
+        }
+    } catch (e) {}
+}
+
+async function purgeContributorsEdgeCache() {
+    clearLocalContributorsCache();
+    try {
+        const user = auth && auth.currentUser;
+        if (!user || typeof user.getIdToken !== 'function' || typeof fetch !== 'function') return false;
+        const idToken = await user.getIdToken();
+        const resp = await fetch(API_BASE_URL + '/admin/cache/purge', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${idToken}`
+            },
+            body: JSON.stringify({ paths: ['/api/contributors'] })
+        });
+        return Boolean(resp && resp.ok);
+    } catch (err) {
+        console.warn('Contributor edge cache purge skipped:', err && err.message);
+        return false;
+    }
+}
+
 async function invalidateApiCache() {
-    // Content changed — invalidate duplicate matching index locally.
+    // Content changed — invalidate duplicate matching index & local contributor cache.
+    clearLocalContributorsCache();
     if (typeof invalidateDuplicateIndex === 'function') {
         invalidateDuplicateIndex();
     }
@@ -2051,8 +2083,9 @@ async function registerContributorOnApproval(submission, pointsBalance) {
                 if (payload && payload.status === 'ok'
                     && (payload.action === 'added' || payload.action === 'skipped' || payload.action === 'updated_course')) {
                     const contrib = payload.contributor || { name, course: cleanCourse, formattedName, avatar, role };
-                    if (contributorsLoaded && (payload.action === 'added' || payload.action === 'updated_course')) {
-                        loadContributors();
+                    if (payload.action === 'added' || payload.action === 'updated_course') {
+                        clearLocalContributorsCache();
+                        if (contributorsLoaded) loadContributors();
                     }
                     return {
                         ok: true,
@@ -2478,7 +2511,10 @@ function renderContributors(contributors) {
     }
 
     list.innerHTML = contributors.map(contributor => {
-        const parsed = parseContributorDisplay(contributor.name || '', contributor.course || '');
+        const parsed = parseContributorDisplay(
+            contributor.name || '',
+            contributor.course || contributor.branch || contributor.department || ''
+        );
         const avatar = (contributor.avatar && String(contributor.avatar).trim()) || getContributorInitials(parsed.name);
         const safeId = escapeHtml(String(contributor.id || ''));
         const sourcePill = contributor.source === 'auto-approval'
@@ -2674,6 +2710,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             addContributorForm.reset();
                             loadContributors();
                             invalidateApiCache();
+                            purgeContributorsEdgeCache();
                             showAdminToast('Contributor already exists — skipped duplicate; filled missing course (' + course + ').', 'info');
                             return;
                         }
@@ -2701,6 +2738,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 addContributorForm.reset();
                 loadContributors();
                 invalidateApiCache();
+                purgeContributorsEdgeCache();
                 showAdminToast('Contributor added (' + parsed.formattedName + ')', 'success');
             } catch (error) {
                 console.error('Error adding contributor:', error);

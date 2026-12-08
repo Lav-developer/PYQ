@@ -182,15 +182,21 @@
 
     /**
      * Produce a strictly public contributor view (display name, course,
-     * formattedName, avatar, role, points, contributions).
+     * displayName, formattedName, avatar, role, points, contributions).
      * Never returns raw email addresses, phone numbers, or account UIDs.
      */
     function toPublicContributor(record) {
         if (!record || typeof record !== 'object') return null;
+        const fallbackStudentCourse = typeof record.studentCourse === 'string'
+            && !/^general$/i.test(record.studentCourse.trim())
+            ? record.studentCourse
+            : '';
+        const rawCourse = record.course || record.branch || record.department || fallbackStudentCourse || '';
         const parsed = parseContributorIdentity(
             record.name || record.displayName || '',
-            record.course || ''
+            rawCourse
         );
+        const displayName = parsed.course ? (parsed.name + ' {' + parsed.course + '}') : parsed.name;
         const pts = Number(record.points);
         const safePoints = Number.isFinite(pts) && pts >= 0 ? Math.floor(pts) : 0;
         const rawContribs = record.contributions !== undefined ? record.contributions : record.approvedCount;
@@ -201,7 +207,8 @@
             id: record.id ? String(record.id) : '',
             name: parsed.name,
             course: parsed.course,
-            formattedName: parsed.formattedName,
+            displayName: displayName,
+            formattedName: displayName,
             avatar: rawAvatar || contributorInitials(parsed.name),
             role: typeof record.role === 'string' ? record.role : '',
             points: safePoints,

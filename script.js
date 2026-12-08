@@ -3269,13 +3269,24 @@ document.addEventListener('DOMContentLoaded', function() {
 
     setupUserUploadHandler();
 
+    function hasLegacyContributorCache(list) {
+        if (!Array.isArray(list) || list.length === 0) return false;
+        return list.some(item => item && typeof item === 'object' && !Object.prototype.hasOwnProperty.call(item, 'course'));
+    }
+
     // Load and render contributors with 15-min localStorage stale-while-revalidate cache.
     // Instant 0ms render on repeat visits; background fetch only when stale (> 15 min) or forced.
+    // Automatically busts legacy localStorage entries that lack an explicit `course` property.
     async function loadContributors(options) {
         const forceRefresh = Boolean(options && options.forceRefresh);
         const cachedEntry = !forceRefresh ? readSwrCache(SWR_CACHE_KEYS.CONTRIBUTORS, SWR_CACHE_TTL_MS) : null;
+        const legacyCache = Boolean(cachedEntry && Array.isArray(cachedEntry.data) && hasLegacyContributorCache(cachedEntry.data));
 
-        if (cachedEntry && Array.isArray(cachedEntry.data)) {
+        if (legacyCache) {
+            removeSwrCache(SWR_CACHE_KEYS.CONTRIBUTORS);
+        }
+
+        if (cachedEntry && Array.isArray(cachedEntry.data) && !legacyCache) {
             renderContributors(cachedEntry.data);
             if (cachedEntry.fresh) {
                 return cachedEntry.data;
@@ -3301,6 +3312,10 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         } catch (error) {
             console.error('Error loading contributors from API:', error);
+            if (legacyCache && cachedEntry && Array.isArray(cachedEntry.data)) {
+                renderContributors(cachedEntry.data);
+                return cachedEntry.data;
+            }
         }
         return [];
     }
@@ -3334,16 +3349,28 @@ document.addEventListener('DOMContentLoaded', function() {
             baseName = baseName.split('@')[0].trim();
         }
         const cleanName = baseName || 'Student Contributor';
-        const rawCourse = String(rawContributor.course || embeddedCourse || '').replace(/[{}]/g, ' ').replace(/\s+/g, ' ').trim();
+        const fallbackStudentCourse = typeof rawContributor.studentCourse === 'string'
+            && !/^general$/i.test(rawContributor.studentCourse.trim())
+            ? rawContributor.studentCourse
+            : '';
+        const rawCourse = String(
+            rawContributor.course
+            || rawContributor.branch
+            || rawContributor.department
+            || fallbackStudentCourse
+            || embeddedCourse
+            || ''
+        ).replace(/[{}]/g, ' ').replace(/\s+/g, ' ').trim();
         const cleanCourse = (rawCourse && !/[^\s@]+@[^\s@]+\.[^\s@]+/.test(rawCourse)) ? rawCourse : '';
-        const formattedName = cleanCourse ? `${cleanName} {${cleanCourse}}` : cleanName;
+        const displayName = cleanCourse ? `${cleanName} {${cleanCourse}}` : cleanName;
         const avatar = String(rawContributor.avatar || '').trim().slice(0, 4) || cleanName.split(/\s+/).map(p => (p.replace(/[^a-zA-Z0-9]/g, '')[0] || '')).join('').toUpperCase().slice(0, 4) || 'SC';
         const pts = Number(rawContributor.points);
         const contribs = Number(rawContributor.contributions !== undefined ? rawContributor.contributions : rawContributor.approvedCount);
         return {
             name: cleanName,
             course: cleanCourse,
-            formattedName,
+            displayName,
+            formattedName: displayName,
             avatar,
             role: typeof rawContributor.role === 'string' ? rawContributor.role : '',
             points: Number.isFinite(pts) && pts >= 0 ? Math.floor(pts) : 0,
@@ -3362,7 +3389,15 @@ document.addEventListener('DOMContentLoaded', function() {
                         ? window.DSMNRUPoints.toPublicContributor(rawContributor)
                         : formatFallbackContributor(rawContributor);
                     if (!contributor) return;
-                    const displayLabel = contributor.formattedName || contributor.name || 'Student Contributor';
+                    const resolvedCourse = String(
+                        contributor.course
+                        || (rawContributor && (rawContributor.course || rawContributor.branch || rawContributor.department))
+                        || ''
+                    ).replace(/[{}]/g, ' ').replace(/\s+/g, ' ').trim();
+                    const baseName = String(contributor.name || 'Student Contributor').trim() || 'Student Contributor';
+                    const displayLabel = resolvedCourse && !/[^\s@]+@[^\s@]+\.[^\s@]+/.test(resolvedCourse)
+                        ? `${baseName} {${resolvedCourse}}`
+                        : baseName;
                     const card = document.createElement('div');
                     card.className = 'contributor-card';
                     const metaBits = [];

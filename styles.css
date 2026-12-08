@@ -909,6 +909,7 @@ body {
   padding: var(--space-32) var(--space-16);
   text-align: center;
   border-bottom: 4px solid var(--secondary-color);
+  overflow: visible;
 }
 
 .header-content h1 {
@@ -2637,12 +2638,14 @@ select:-ms-input-placeholder,
 
 /* Header styling for user profile */
 .header-top {
+  position: relative;
   display: flex;
   justify-content: space-between;
   align-items: center;
   width: 100%;
   margin-bottom: 1rem;
   overflow: visible;
+  z-index: 1040;
 }
 
 .header-top h1 {
@@ -2656,7 +2659,8 @@ select:-ms-input-placeholder,
   position: relative;
   display: flex;
   align-items: center;
-  z-index: 20;
+  z-index: 1050;
+  overflow: visible;
 }
 
 /* User profile button */
@@ -2733,7 +2737,7 @@ select:-ms-input-placeholder,
 /* Profile dropdown menu */
 .profile-dropdown {
   position: absolute;
-  top: 100%;
+  top: calc(100% + 8px);
   right: 0;
   background: linear-gradient(180deg, var(--color-surface) 0%, rgba(var(--color-charcoal-800-rgb), 0.98) 100%);
   border: 1.5px solid var(--color-primary);
@@ -2741,8 +2745,8 @@ select:-ms-input-placeholder,
   border-radius: 0.5rem;
   min-width: 280px;
   box-shadow: 0 15px 40px rgba(var(--color-teal-500-rgb), 0.25), 0 5px 15px rgba(0, 0, 0, 0.3);
-  z-index: 2000;
-  margin-top: 0.8rem;
+  z-index: 1060;
+  margin-top: 0;
   animation: slideDown 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
   backdrop-filter: blur(10px);
 }
@@ -3158,18 +3162,21 @@ select:-ms-input-placeholder,
     right: 0;
     width: auto;
     justify-content: flex-end;
+    z-index: 1050;
+    overflow: visible;
   }
 
   .profile-dropdown {
-    position: fixed;
-    right: 0.5rem;
-    top: 3rem;
+    position: absolute;
+    right: 0;
+    top: calc(100% + 8px);
     left: auto;
-    width: calc(100% - 1rem);
+    width: min(320px, calc(100vw - 1rem));
     max-width: 320px;
     border-radius: 0.375rem;
     max-height: 70vh;
     overflow-y: auto;
+    z-index: 1060;
   }
 
   .btn-user-profile {
@@ -3213,12 +3220,13 @@ select:-ms-input-placeholder,
   }
 
   .profile-dropdown {
-    top: 2.8rem;
-    right: 0.25rem;
-    width: calc(100% - 0.5rem);
+    top: calc(100% + 8px);
+    right: 0;
+    width: min(300px, calc(100vw - 0.5rem));
     max-width: 300px;
     max-height: 70vh;
     overflow-y: auto;
+    z-index: 1060;
   }
 
   .search-gate-actions .btn {
@@ -3639,11 +3647,15 @@ body > * {
   content: "";
   position: absolute;
   inset: 0;
+  border-radius: inherit;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent 28%);
   pointer-events: none;
 }
 
 .header-container {
+  position: relative;
+  z-index: 1030;
+  overflow: visible;
   margin: 1rem;
   padding: 2rem 0 2.5rem;
   border: 1px solid rgba(148, 163, 184, 0.16);
@@ -3656,9 +3668,13 @@ body > * {
 
 .header-content {
   padding: 0.5rem 0 0;
+  overflow: visible;
 }
 
 .header-top {
+  position: relative;
+  z-index: 1040;
+  overflow: visible;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -3785,6 +3801,8 @@ body > * {
 }
 
 .page-nav {
+  position: relative;
+  z-index: 10;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -4120,6 +4138,10 @@ section[id] {
 }
 
 .profile-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 1060;
   background: rgba(7, 12, 22, 0.96);
   border: 1px solid rgba(148, 163, 184, 0.18);
   box-shadow: 0 24px 64px rgba(2, 6, 23, 0.42);
@@ -5323,6 +5345,7 @@ summary:focus-visible,
   position: sticky;
   top: 0.4rem;
   z-index: 1030;
+  overflow: visible;
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
 }
@@ -5345,6 +5368,7 @@ summary:focus-visible,
 }
 
 .header-controls {
+  overflow: visible;
   display: inline-flex;
   align-items: center;
   gap: 0.65rem;
@@ -5384,7 +5408,7 @@ summary:focus-visible,
 .page-nav-sticky-wrap {
   position: sticky;
   top: 0;
-  z-index: 1030;
+  z-index: 10;
   margin-top: 0.75rem;
   padding: 0.55rem 0.75rem;
   border-radius: 18px;

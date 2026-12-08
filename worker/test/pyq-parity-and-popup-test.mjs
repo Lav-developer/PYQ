@@ -176,8 +176,8 @@ console.log('\n=== Part 1b: Public Pages Script Coverage & SW Cache ===');
   }
   check('paper.html preserves literal href="download.html" for static-pages contract',
     paperTemplate.includes('href="download.html"'));
-  check('sw.js bumps to dsmnru-archive-v17 and precaches /support-popup.js and /pdf-utils.js',
-    swSrc.includes("dsmnru-archive-v17") && swSrc.includes("'/support-popup.js'") && swSrc.includes("'/pdf-utils.js'"));
+  check('sw.js bumps to dsmnru-archive-v18 and precaches /support-popup.js and /pdf-utils.js',
+    swSrc.includes("dsmnru-archive-v18") && swSrc.includes("'/support-popup.js'") && swSrc.includes("'/pdf-utils.js'"));
 }
 
 console.log('\n=== Part 1c: Client paper.js Hydration (Contributor Badge, Direct Download, Report/Takedown) ===');

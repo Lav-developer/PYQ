@@ -708,9 +708,172 @@ console.log('\n5. Static integration checks across script.js, paper.js, admin.js
     && adminSrc.includes("syncPaperHashIndex('register'")
     && (adminSrc.match(/syncPaperHashIndex\('remove'/g) || []).length >= 3);
 
-  check('sw.js bumps to dsmnru-archive-v17 and precaches /pdf-utils.js',
-    swSrc.includes("const CACHE_NAME = 'dsmnru-archive-v17'")
+  check('sw.js bumps to dsmnru-archive-v18 and precaches /pdf-utils.js',
+    swSrc.includes("const CACHE_NAME = 'dsmnru-archive-v18'")
     && swSrc.includes("'/pdf-utils.js'"));
+}
+
+// ════════════════════════════════════════════════════════════════════
+console.log('\n6. Regression checks: Profile dropdown stacking & Contributor {Course}');
+// ════════════════════════════════════════════════════════════════════
+{
+  const css = readRepo('styles.css');
+
+  // Helper to verify no rule block for a selector sets overflow: hidden
+  const hasOverflowHidden = (selectorRe) => {
+    const matches = css.matchAll(new RegExp(selectorRe + '\\s*\\{([^}]*)\\}', 'g'));
+    for (const m of matches) {
+      if (/overflow\s*:\s*hidden/i.test(m[1])) return true;
+    }
+    return false;
+  };
+  check('.header-container never sets overflow: hidden', !hasOverflowHidden('\\.header-container(?:\\.site-sticky-header)?'));
+  check('.header-top never sets overflow: hidden', !hasOverflowHidden('\\.header-top'));
+  check('.user-profile-section never sets overflow: hidden', !hasOverflowHidden('\\.user-profile-section'));
+  check('.user-profile-section sets position: relative and z-index: 1050',
+    /\.user-profile-section\s*\{[^}]*position:\s*relative;[^}]*z-index:\s*1050;/s.test(css));
+  check('.profile-dropdown sets position: absolute, top: calc(100% + 8px), right: 0, z-index: 1060',
+    /\.profile-dropdown\s*\{[^}]*position:\s*absolute;[^}]*top:\s*calc\(100%\s*\+\s*8px\);[^}]*right:\s*0;[^}]*z-index:\s*1060;/s.test(css));
+  check('.page-nav and .page-nav-sticky-wrap stay at z-index: 10 (below profile dropdown)',
+    /\.page-nav\s*\{[^}]*z-index:\s*10;/s.test(css)
+    && /\.page-nav-sticky-wrap\s*\{[^}]*z-index:\s*10;/s.test(css)
+    && !/\.page-nav-sticky-wrap\s*\{[^}]*z-index:\s*1030;/s.test(css));
+
+  // Worker GET /api/contributors: legacy KV schema refresh, course/branch/department, displayName, PII stripping, edge purge
+  const savedFetchForContrib = globalThis.fetch;
+  let contribFsReads = 0;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = typeof input === 'string' ? input : input.url;
+    if (url.includes('firestore.googleapis.com') && (url.includes('contributors') || (init.body && String(init.body).includes('contributors')))) {
+      contribFsReads += 1;
+      const contribDocs = [
+        {
+          name: 'projects/dsmnru-data/databases/(default)/documents/contributors/c_rahul',
+          fields: {
+            name: { stringValue: 'Rahul Sharma' },
+            course: { stringValue: 'B.Tech' },
+            email: { stringValue: 'rahul.private@example.com' },
+            phone: { stringValue: '9876543210' },
+            role: { stringValue: 'PYQs Provider' },
+            points: { integerValue: '40' },
+          },
+        },
+        {
+          name: 'projects/dsmnru-data/databases/(default)/documents/contributors/c_neha',
+          fields: {
+            name: { stringValue: 'Neha Verma' },
+            branch: { stringValue: 'MCA' },
+            email: { stringValue: 'neha.private@example.com' },
+            role: { stringValue: 'PYQs Provider' },
+          },
+        },
+        {
+          name: 'projects/dsmnru-data/databases/(default)/documents/contributors/c_aman',
+          fields: {
+            name: { stringValue: 'Aman Singh' },
+            department: { stringValue: 'MBA' },
+            role: { stringValue: 'Syllabus Provider' },
+          },
+        },
+        {
+          name: 'projects/dsmnru-data/databases/(default)/documents/contributors/c_legacy',
+          fields: {
+            name: { stringValue: 'Legacy Helper' },
+            role: { stringValue: 'PYQs Provider' },
+          },
+        },
+      ];
+      return new Response(JSON.stringify(
+        url.includes(':runQuery') ? contribDocs.map(d => ({ document: d })) : { documents: contribDocs }
+      ), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return savedFetchForContrib(input, init);
+  };
+
+  // Seed a legacy KV cache entry missing `course` and verify Worker auto-refreshes it
+  edgeStore.clear();
+  await globalThis.PYQ_CACHE.put('pyq:contributors:list', JSON.stringify({
+    items: [{ id: 'c_rahul', name: 'Rahul Sharma', role: 'PYQs Provider' }],
+    _cachedAt: Date.now(),
+  }));
+
+  const cRes = await invokeWorker('/api/contributors');
+  const cList = await cRes.json();
+  const cBlob = JSON.stringify(cList);
+  check('GET /api/contributors bypasses legacy KV cache lacking `course` and refreshes from Firestore',
+    cRes.status === 200 && contribFsReads === 1 && Array.isArray(cList) && cList.length === 4);
+  check('GET /api/contributors includes course & displayName for course/branch/department and omits braces when empty',
+    cList[0].course === 'B.Tech' && cList[0].displayName === 'Rahul Sharma {B.Tech}'
+    && cList[1].course === 'MCA' && cList[1].displayName === 'Neha Verma {MCA}'
+    && cList[2].course === 'MBA' && cList[2].displayName === 'Aman Singh {MBA}'
+    && cList[3].course === '' && cList[3].displayName === 'Legacy Helper');
+  check('GET /api/contributors strips private email and phone fields',
+    !cBlob.includes('rahul.private@example.com')
+    && !cBlob.includes('neha.private@example.com')
+    && !cBlob.includes('9876543210'));
+
+  // Second request is an edge cache HIT; admin cache purge clears /api/contributors
+  const cHit = await invokeWorker('/api/contributors');
+  check('GET /api/contributors serves edge HIT before admin purge', cHit.headers.get('X-Cache') === 'HIT');
+  const purgeRes = await invokeWorker('/api/admin/cache/purge', {
+    method: 'POST',
+    headers: { 'Authorization': `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ paths: ['/api/contributors'] }),
+  });
+  check('POST /api/admin/cache/purge purges /api/contributors edge cache & KV', purgeRes.status === 200);
+  const cAfterPurge = await invokeWorker('/api/contributors');
+  check('GET /api/contributors after purge is X-Cache: MISS and re-fetches fresh data',
+    cAfterPurge.headers.get('X-Cache') === 'MISS' && contribFsReads === 2);
+
+  globalThis.fetch = savedFetchForContrib;
+
+  // Frontend JSDOM test: legacy localStorage cache missing `course` auto-busts & re-renders `Name {Course}`
+  const cDom = new JSDOM(readRepo('contributors.html'), {
+    url: 'https://dsmnru-pyq.netlify.app/contributors.html',
+    runScripts: 'outside-only',
+    pretendToBeVisual: true,
+  });
+  const cw = cDom.window;
+  cw.matchMedia = () => ({ matches: true, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} });
+  cw.bootstrap = { Modal: class { show() {} hide() {} dispose() {} static getInstance() { return null; } static getOrCreateInstance() { return new this(); } } };
+  cw.DSMNRU_API_URL = 'https://dsmnru-pyq-api.workers.dev';
+  // Fresh (1 min old!) legacy cache missing `course` property MUST still be busted
+  cw.localStorage.setItem('dsmnru_cache_contributors_v1', JSON.stringify({
+    cachedAt: Date.now() - 60 * 1000,
+    data: [{ id: 'c_rahul', name: 'Rahul Sharma', role: 'PYQs Provider' }],
+  }));
+  let frontendContribFetches = 0;
+  cw.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes('/api/contributors')) {
+      frontendContribFetches += 1;
+      return new Response(JSON.stringify([
+        { id: 'c1', name: 'Rahul Sharma', course: 'B.Tech', displayName: 'Rahul Sharma {B.Tech}', role: 'PYQs Provider', points: 40 },
+        { id: 'c2', name: 'Neha Verma', branch: 'MCA', role: 'PYQs Provider' },
+        { id: 'c3', name: 'Aman Singh', department: 'MBA', role: 'Syllabus Provider' },
+        { id: 'c4', name: 'Solo Helper', course: '', role: 'PYQs Provider' },
+      ]), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return new Response(JSON.stringify({ courses: [] }), { status: 200 });
+  };
+  cw.eval(readRepo('points.js'));
+  cw.eval(readRepo('document-types.js'));
+  cw.eval(readRepo('script.js'));
+  await new Promise(r => setTimeout(r, 40));
+
+  const headings = Array.from(cw.document.querySelectorAll('#contributorsGrid .contributor-card h5')).map(el => el.textContent.trim());
+  check('Legacy fresh localStorage contributors cache lacking `course` is busted immediately on load',
+    frontendContribFetches === 1);
+  check('contributors.html renders Name {Course} for course/branch/department and plain Name when empty',
+    headings.includes('Rahul Sharma {B.Tech}')
+    && headings.includes('Neha Verma {MCA}')
+    && headings.includes('Aman Singh {MBA}')
+    && headings.includes('Solo Helper')
+    && !headings.some(h => h.includes('{}')));
+  const updatedCache = JSON.parse(cw.localStorage.getItem('dsmnru_cache_contributors_v1') || 'null');
+  check('Updated localStorage cache stores contributor records with explicit `course` field',
+    Boolean(updatedCache && Array.isArray(updatedCache.data) && updatedCache.data.length === 4 && updatedCache.data[0].course === 'B.Tech'));
+  cDom.window.close();
 }
 
 // ── Summary ──────────────────────────────────────────────────────────

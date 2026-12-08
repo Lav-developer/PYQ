@@ -638,12 +638,18 @@ export function validateAutoRegisterContributorPayload(body) {
 
 /**
  * Return ONLY public contributor display fields:
- *   id, name, course, formattedName, avatar, role, optional points & contributions.
+ *   id, name, course, displayName, formattedName, avatar, role, optional points & contributions.
  * Never returns email addresses, phone numbers, or user account UIDs.
  */
 export function sanitizePublicContributor(doc) {
   if (!doc || typeof doc !== 'object') return null;
-  const parsed = parseContributorIdentity(doc.name || doc.displayName || '', doc.course || '');
+  const fallbackStudentCourse = typeof doc.studentCourse === 'string'
+    && !/^general$/i.test(doc.studentCourse.trim())
+    ? doc.studentCourse
+    : '';
+  const rawCourse = doc.course || doc.branch || doc.department || fallbackStudentCourse || '';
+  const parsed = parseContributorIdentity(doc.name || doc.displayName || '', rawCourse);
+  const displayName = parsed.course ? `${parsed.name} {${parsed.course}}` : parsed.name;
   const parsedPoints = Number(doc.points);
   const rawContributions = doc.contributions !== undefined ? doc.contributions : doc.approvedCount;
   const parsedContributions = Number(rawContributions);
@@ -652,7 +658,8 @@ export function sanitizePublicContributor(doc) {
     id: doc.id || '',
     name: parsed.name,
     course: parsed.course,
-    formattedName: parsed.formattedName,
+    displayName,
+    formattedName: displayName,
     avatar: safeAvatar || (parsed.name ? contributorInitials(parsed.name) : ''),
     role: typeof doc.role === 'string' ? doc.role : '',
   };
